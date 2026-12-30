@@ -1,0 +1,59 @@
+import { z } from "zod";
+
+const emailSchema = z
+  .string()
+  .trim()
+  .min(1, "Please enter your email address.")
+  .email("Please enter a valid email address.");
+
+export const loginSchema = z.object({
+  email: emailSchema,
+  password: z.string().min(1, "Please enter your password."),
+  remember: z.boolean(),
+});
+
+export const resetRequestSchema = z.object({
+  email: emailSchema,
+});
+
+export const resetPasswordSchema = z
+  .object({
+    password: z.string().min(8, "Password must be at least 8 characters long."),
+    password_confirmation: z.string(),
+  })
+  .superRefine(({ password, password_confirmation }, context) => {
+    if (password !== password_confirmation) {
+      context.addIssue({
+        code: "custom",
+        path: ["password_confirmation"],
+        message: "Passwords do not match.",
+      });
+    }
+  });
+
+export const profileSchema = z.object({
+  name: z.string().trim().min(1, "Please enter your name."),
+  email: emailSchema,
+});
+
+export const profilePasswordSchema = z
+  .object({
+    current_password: z.string().min(1, "Please enter your current password."),
+    password: z.string().min(8, "Password must be at least 8 characters long."),
+    password_confirmation: z.string(),
+  })
+  .superRefine(({ password, password_confirmation }, context) => {
+    if (password !== password_confirmation) {
+      context.addIssue({
+        code: "custom",
+        path: ["password_confirmation"],
+        message: "Passwords do not match.",
+      });
+    }
+  });
+
+export type LoginFormValues = z.infer<typeof loginSchema>;
+export type ProfileFormValues = z.infer<typeof profileSchema>;
+export type ProfilePasswordFormValues = z.infer<typeof profilePasswordSchema>;
+export type ResetRequestFormValues = z.infer<typeof resetRequestSchema>;
+export type ResetPasswordFormValues = z.infer<typeof resetPasswordSchema>;

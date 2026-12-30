@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Badge, cardClassName } from "@/components/ui";
 import { getSessionUser, type AuthUser } from "@/lib/auth";
 import {
   CheckCircleIcon,
@@ -57,8 +58,7 @@ const activities = [
     time: "5 min ago",
     status: "Completed",
     tone: "bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-300",
-    badge:
-      "bg-emerald-50 text-emerald-700 border-emerald-200/70 dark:border-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300",
+    badgeVariant: "green",
   },
   {
     initials: "SN",
@@ -68,8 +68,7 @@ const activities = [
     time: "22 min ago",
     status: "In review",
     tone: "bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300",
-    badge:
-      "bg-violet-50 text-violet-700 border-violet-200/70 dark:border-violet-800 dark:bg-violet-500/15 dark:text-violet-300",
+    badgeVariant: "violet",
   },
   {
     initials: "TK",
@@ -79,8 +78,7 @@ const activities = [
     time: "1 hr ago",
     status: "In progress",
     tone: "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300",
-    badge:
-      "bg-orange-50 text-orange-700 border-orange-200/70 dark:border-orange-800 dark:bg-orange-500/15 dark:text-orange-300",
+    badgeVariant: "orange",
   },
   {
     initials: "MR",
@@ -90,8 +88,7 @@ const activities = [
     time: "3 hr ago",
     status: "In progress",
     tone: "bg-violet-100 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300",
-    badge:
-      "bg-orange-50 text-orange-700 border-orange-200/70 dark:border-orange-800 dark:bg-orange-500/15 dark:text-orange-300",
+    badgeVariant: "orange",
   },
   {
     initials: "SN",
@@ -101,19 +98,15 @@ const activities = [
     time: "Yesterday",
     status: "Completed",
     tone: "bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300",
-    badge:
-      "bg-emerald-50 text-emerald-700 border-emerald-200/70 dark:border-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300",
+    badgeVariant: "green",
   },
-];
+] as const;
 
 const projects = [
   { name: "OrangeFlow Website", progress: 72, color: "bg-orange-500", meta: "8 tasks left" },
   { name: "Mobile app v2", progress: 45, color: "bg-blue-500", meta: "12 tasks left" },
   { name: "API auth flow", progress: 88, color: "bg-emerald-500", meta: "3 tasks left" },
 ];
-
-const cardClass =
-  "rounded-xl border border-zinc-200 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.03)] dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-none";
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -228,7 +221,7 @@ export default function DashboardPage() {
                 {stats.map((stat) => {
                   const Icon = stat.icon;
                   return (
-                    <div key={stat.label} className={`${cardClass} p-4`}>
+                    <div key={stat.label} className={`${cardClassName} p-4`}>
                       <div className="flex items-start justify-between">
                         <p className="text-[0.9231rem] font-medium text-zinc-500 dark:text-zinc-400">
                           {stat.label}
@@ -252,7 +245,7 @@ export default function DashboardPage() {
 
               <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
                 {/* Recent activity */}
-                <section className={`${cardClass} lg:col-span-2`}>
+                <section className={`${cardClassName} lg:col-span-2`}>
                   <div className="flex items-center justify-between border-b border-zinc-100 px-5 py-3.5 dark:border-zinc-800">
                     <div>
                       <h2 className="text-[1.0769rem] font-semibold text-zinc-900 dark:text-zinc-100">
@@ -294,18 +287,16 @@ export default function DashboardPage() {
                             {activity.time}
                           </p>
                         </div>
-                        <span
-                          className={`hidden shrink-0 rounded-full border px-2 py-0.5 text-[0.8462rem] font-medium sm:inline-flex ${activity.badge}`}
-                        >
+                        <Badge variant={activity.badgeVariant} className="hidden sm:inline-flex">
                           {activity.status}
-                        </span>
+                        </Badge>
                       </li>
                     ))}
                   </ul>
                 </section>
 
                 {/* Project progress */}
-                <section className={`${cardClass} p-5`}>
+                <section className={`${cardClassName} p-5`}>
                   <h2 className="text-[1.0769rem] font-semibold text-zinc-900 dark:text-zinc-100">
                     Project progress
                   </h2>

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Logo } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { Button, Card, buttonClassName } from "@/components/ui";
 import { AlertIcon, ArrowLeftIcon, CheckCircleIcon } from "@/components/icons";
 import { logout } from "@/lib/auth";
 
@@ -41,7 +42,7 @@ export default function LogoutPage() {
 
       <Logo />
 
-      <div className="mt-8 w-full max-w-[400px] rounded-2xl border border-zinc-200 bg-white p-8 text-center shadow-[0_1px_2px_rgba(16,24,40,0.04)] dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-none">
+      <Card className="mt-8 w-full max-w-[400px] p-8 text-center">
         <div
           className={`mx-auto flex h-12 w-12 items-center justify-center rounded-full ${
             status === "error"
@@ -81,18 +82,18 @@ export default function LogoutPage() {
         {status === "done" ? (
           <Link
             href="/login"
-            className="mt-7 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-orange-600 px-4 py-2.5 text-[1rem] font-medium text-white transition hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-orange-500/40 dark:hover:bg-orange-500"
+            className={buttonClassName({ className: "mt-7 w-full" })}
           >
             Sign in again
           </Link>
         ) : status === "error" ? (
-          <button
+          <Button
             type="button"
             onClick={() => window.location.reload()}
-            className="mt-7 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-orange-600 px-4 py-2.5 text-[1rem] font-medium text-white transition hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-orange-500/40 dark:hover:bg-orange-500"
+            className="mt-7 w-full"
           >
             Retry sign out
-          </button>
+          </Button>
         ) : null}
         <Link
           href="/"
@@ -101,7 +102,7 @@ export default function LogoutPage() {
           <ArrowLeftIcon className="h-3.5 w-3.5" />
           Back to home
         </Link>
-      </div>
+      </Card>
 
       <p className="mt-6 text-[0.8462rem] text-zinc-400 dark:text-zinc-500">
         © OrangeFlow. All rights reserved.

@@ -1,11 +1,15 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useForm } from "react-hook-form";
 import { Logo } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { getSessionUser, login } from "@/lib/auth";
+import { Alert, Button, Input, Label, Spinner } from "@/components/ui";
+import { loginSchema, type LoginFormValues } from "@/lib/validation/auth-schemas";
 import {
   AlertIcon,
   CheckCircleIcon,
@@ -15,18 +19,19 @@ import {
   MailIcon,
 } from "@/components/icons";
 
-const inputClass =
-  "w-full rounded-lg border border-zinc-300 bg-white py-2.5 pl-9 pr-3 text-[1rem] text-zinc-900 outline-none transition placeholder:text-zinc-400 focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:bg-zinc-900";
-
 export default function LoginPage() {
   const router = useRouter();
   const [checkingSession, setCheckingSession] = useState(true);
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const {
+    register,
+    handleSubmit: handleFormSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<LoginFormValues>({
+    resolver: zodResolver(loginSchema),
+    defaultValues: { email: "", password: "", remember: true },
+  });
   const [showPassword, setShowPassword] = useState(false);
-  const [remember, setRemember] = useState(true);
   const [error, setError] = useState("");
-  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -58,28 +63,11 @@ export default function LoginPage() {
     };
   }, [router]);
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  const handleSubmit = handleFormSubmit(async ({ email, password, remember }) => {
     setError("");
 
-    const trimmedEmail = email.trim();
-
-    if (!trimmedEmail) {
-      setError("Please enter your email address.");
-      return;
-    }
-    if (!/^\S+@\S+\.\S+$/.test(trimmedEmail)) {
-      setError("Please enter a valid email address.");
-      return;
-    }
-    if (!password) {
-      setError("Please enter your password.");
-      return;
-    }
-
-    setSubmitting(true);
     try {
-      await login(trimmedEmail, password, remember);
+      await login(email, password, remember);
       router.replace("/dashboard");
     } catch (loginError) {
       setError(
@@ -87,10 +75,8 @@ export default function LoginPage() {
           ? loginError.message
           : "Unable to sign in. Please try again.",
       );
-    } finally {
-      setSubmitting(false);
     }
-  }
+  });
 
   if (checkingSession) {
     return (
@@ -162,55 +148,53 @@ export default function LoginPage() {
 
           <form onSubmit={handleSubmit} noValidate className="mt-7 space-y-4">
             {error && (
-              <div
-                role="alert"
-                className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-[0.9231rem] text-red-700 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-300"
+              <Alert
+                variant="error"
+                icon={<AlertIcon className="mt-0.5 h-4 w-4 shrink-0" />}
               >
-                <AlertIcon className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>{error}</span>
-              </div>
+                {error}
+              </Alert>
             )}
 
             <div>
-              <label
-                htmlFor="email"
-                className="mb-1.5 block text-[0.9231rem] font-medium text-zinc-700 dark:text-zinc-300"
-              >
+              <Label htmlFor="email">
                 Email address
-              </label>
+              </Label>
               <div className="relative">
                 <MailIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400 dark:text-zinc-500" />
-                <input
+                <Input
                   id="email"
-                  name="email"
                   type="email"
                   autoComplete="email"
                   placeholder="you@company.com"
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  className={inputClass}
+                  invalid={Boolean(errors.email)}
+                  aria-describedby={errors.email ? "login-email-error" : undefined}
+                  className="py-2.5 pl-9 pr-3"
+                  {...register("email")}
                 />
               </div>
+              {errors.email && (
+                <p id="login-email-error" role="alert" className="mt-1.5 text-[0.8462rem] text-red-600 dark:text-red-400">
+                  {errors.email.message}
+                </p>
+              )}
             </div>
 
             <div>
-              <label
-                htmlFor="password"
-                className="mb-1.5 block text-[0.9231rem] font-medium text-zinc-700 dark:text-zinc-300"
-              >
+              <Label htmlFor="password">
                 Password
-              </label>
+              </Label>
               <div className="relative">
                 <LockIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400 dark:text-zinc-500" />
-                <input
+                <Input
                   id="password"
-                  name="password"
                   type={showPassword ? "text" : "password"}
                   autoComplete="current-password"
                   placeholder="Enter your password"
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  className={`${inputClass} pr-10`}
+                  invalid={Boolean(errors.password)}
+                  aria-describedby={errors.password ? "login-password-error" : undefined}
+                  className="py-2.5 pl-9 pr-10"
+                  {...register("password")}
                 />
                 <button
                   type="button"
@@ -225,15 +209,19 @@ export default function LoginPage() {
                   )}
                 </button>
               </div>
+              {errors.password && (
+                <p id="login-password-error" role="alert" className="mt-1.5 text-[0.8462rem] text-red-600 dark:text-red-400">
+                  {errors.password.message}
+                </p>
+              )}
             </div>
 
             <div className="flex items-center justify-between pt-0.5">
               <label className="inline-flex cursor-pointer items-center gap-2 text-[0.9231rem] text-zinc-600 dark:text-zinc-400">
                 <input
                   type="checkbox"
-                  checked={remember}
-                  onChange={(event) => setRemember(event.target.checked)}
                   className="h-3.5 w-3.5 rounded border-zinc-300 accent-orange-600 dark:border-zinc-600"
+                  {...register("remember")}
                 />
                 Remember me
               </label>
@@ -245,31 +233,14 @@ export default function LoginPage() {
               </Link>
             </div>
 
-            <button
+            <Button
               type="submit"
-              disabled={submitting}
-              className="mt-1 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-orange-600 px-4 py-2.5 text-[1rem] font-medium text-white transition hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-orange-500/40 disabled:cursor-not-allowed disabled:opacity-60 dark:hover:bg-orange-500"
+              disabled={isSubmitting}
+              className="mt-1 w-full"
             >
-              {submitting && (
-                <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none">
-                  <circle
-                    cx="12"
-                    cy="12"
-                    r="9"
-                    stroke="currentColor"
-                    strokeWidth="3"
-                    className="opacity-25"
-                  />
-                  <path
-                    d="M21 12a9 9 0 0 0-9-9"
-                    stroke="currentColor"
-                    strokeWidth="3"
-                    strokeLinecap="round"
-                  />
-                </svg>
-              )}
-              {submitting ? "Signing in..." : "Sign in"}
-            </button>
+              {isSubmitting && <Spinner className="h-4 w-4" />}
+              {isSubmitting ? "Signing in..." : "Sign in"}
+            </Button>
           </form>
 
           <p className="mt-7 text-center text-[0.9231rem] text-zinc-500 dark:text-zinc-400">
