@@ -1,0 +1,16 @@
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+
+# Logs
+*.log
+
+# Local env files
+.env
+.env.local
+.env*.local
+
+# Dependencies (also covered by nested .gitignore files)
+node_modules/
+vendor/

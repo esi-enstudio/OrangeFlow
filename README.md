@@ -1,0 +1,120 @@
+# OrangeFlow
+
+Full-stack project with a Laravel API and a Next.js frontend.
+
+## Stack
+
+- **Frontend:** Next.js 16.5.3, React 19, TypeScript, Tailwind CSS, App Router
+- **Backend:** Laravel 13.17 (PHP 8.5), PHP-FPM + Nginx
+- **Database:** PostgreSQL 17
+- **Cache / Queue / Session:** Redis 7
+
+## Architecture
+
+- **Backend, PostgreSQL, Redis and Nginx** run in Docker (`docker-compose.yml`).
+- **Frontend** does **not** run in Docker. It runs on the host with `npm run dev`.
+
+## Ports
+
+| Service | URL |
+|---|---|
+| Frontend (host) | http://localhost:3000 |
+| Backend API (Docker, Nginx) | http://localhost:8002 |
+| PostgreSQL | internal only (`postgres:5432`) |
+| Redis | internal only (`redis:6379`) |
+
+> Port 8000 was already in use on the host, so the API uses **8002**.
+
+## First-time setup
+
+```bash
+composer create-project laravel/laravel backend   # done
+npx create-next-app@latest frontend               # done
+docker compose up -d --build
+```
+
+Laravel `.env` (in `backend/`) is configured for:
+
+- `DB_CONNECTION=pgsql`, `DB_HOST=postgres`, database/user/password `orangeflow`
+- `CACHE_STORE=redis`, `SESSION_DRIVER=redis`, `QUEUE_CONNECTION=redis`, `REDIS_HOST=redis`
+- `APP_URL=http://localhost:8002`
+
+Frontend `.env.local` (in `frontend/`):
+
+```
+NEXT_PUBLIC_API_URL=http://localhost:8002
+```
+
+## Run / Stop / Restart
+
+### Backend (Docker)
+
+Run these from the project root.
+
+| Task | Command |
+|---|---|
+| Start | `docker compose up -d` |
+| Stop | `docker compose stop` |
+| Restart | `docker compose restart` |
+| Status | `docker compose ps` |
+| Logs | `docker compose logs -f` (or `docker compose logs -f app`, `nginx`, `postgres`, `redis`) |
+| Rebuild after Dockerfile or compose change | `docker compose up -d --build` |
+| Down (keeps data volume) | `docker compose down` |
+| Down and delete data volumes | `docker compose down -v` |
+
+### Frontend (host)
+
+Run these inside `frontend/`.
+
+| Task | Command |
+|---|---|
+| Start (dev, hot reload) | `npm run dev` |
+| Stop | `Ctrl + C` in the terminal |
+| Restart | `Ctrl + C`, then `npm run dev` |
+| Production build and run | `npm run build` then `npm start` |
+
+### Daily start
+
+```bash
+docker compose up -d
+cd frontend && npm run dev
+```
+
+### Stop for the day
+
+1. Press `Ctrl + C` in the frontend terminal.
+2. From the project root: `docker compose stop`
+
+## Useful commands
+
+```bash
+# Run database migrations
+docker compose exec app php artisan migrate
+
+# Clear Laravel caches
+docker compose exec app php artisan optimize:clear
+
+# Check API health
+curl http://localhost:8002/api/health
+```
+
+## Notes
+
+- `docker compose restart` only restarts running containers. After a Dockerfile or compose change, use `docker compose up -d --build`.
+- After changing `backend/.env`, run `docker compose restart app nginx`.
+- `docker compose down -v` deletes the database data. `docker compose down` keeps it.
+- CORS allows the frontend origin `http://localhost:3000` only.
+
+## Folder structure
+
+```
+OrangeFlow/
+├── automation/          # empty for now
+├── backend/             # Laravel API (Docker)
+│   ├── Dockerfile
+│   ├── docker/nginx/default.conf
+│   └── routes/api.php   # GET /api/health
+├── frontend/            # Next.js app (host, npm run dev)
+├── docker-compose.yml
+└── README.md
+```
