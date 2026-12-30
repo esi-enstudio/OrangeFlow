@@ -1,8 +1,17 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
   --background: #f6f7f9;
   --foreground: #18181b;
+  color-scheme: light;
+}
+
+.dark {
+  --background: #09090b;
+  --foreground: #f4f4f5;
+  color-scheme: dark;
 }
 
 @theme inline {
@@ -29,4 +38,9 @@ body {
 ::selection {
   background: #fed7aa;
   color: #7c2d12;
+}
+
+.dark ::selection {
+  background: #7c2d12;
+  color: #ffedd5;
 }

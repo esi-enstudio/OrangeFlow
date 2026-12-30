@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\ProfileController;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -15,6 +16,14 @@ Route::get('/health', function () {
 });
 
 Route::prefix('auth')->group(function () {
+    Route::get('/session', function (Request $request) {
+        $user = Auth::guard('web')->user();
+
+        return response()->json([
+            'user' => $user?->toAuthPayload(),
+        ]);
+    });
+
     Route::post('/login', function (Request $request) {
         $credentials = $request->validate([
             'email' => ['required', 'email'],
@@ -35,13 +44,13 @@ Route::prefix('auth')->group(function () {
         $request->session()->regenerate();
 
         return response()->json([
-            'user' => $user->only(['id', 'name', 'email', 'role']),
+            'user' => $user->toAuthPayload(),
         ]);
     })->middleware('throttle:3,1');
 
     Route::middleware('auth:sanctum')->get('/user', function (Request $request) {
         return response()->json([
-            'user' => $request->user()->only(['id', 'name', 'email', 'role']),
+            'user' => $request->user()->toAuthPayload(),
         ]);
     });
 
@@ -52,4 +61,12 @@ Route::prefix('auth')->group(function () {
 
         return response()->json(['message' => 'Signed out.']);
     });
+});
+
+Route::middleware('auth:sanctum')->prefix('profile')->group(function () {
+    Route::get('/', [ProfileController::class, 'show']);
+    Route::patch('/', [ProfileController::class, 'update']);
+    Route::put('/password', [ProfileController::class, 'updatePassword']);
+    Route::post('/avatar', [ProfileController::class, 'updateAvatar']);
+    Route::delete('/avatar', [ProfileController::class, 'destroyAvatar']);
 });

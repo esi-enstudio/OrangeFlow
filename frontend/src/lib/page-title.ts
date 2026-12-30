@@ -1,6 +1,7 @@
 const pageTitles: Record<string, string> = {
   "/login": "Login",
   "/dashboard": "Dashboard",
+  "/profile": "Profile",
   "/logout": "Logout",
   "/password-reset": "Password Reset",
 };

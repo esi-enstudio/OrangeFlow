@@ -112,6 +112,7 @@ uses a different origin. Login is limited to three attempts per minute.
 
 ## Notes
 
+- User avatars are stored under `user/avatar/` on the disk set by `AVATAR_DISK` (`public` locally; switch it to `s3` or another configured disk in production). After a fresh local setup, run `docker compose exec app php artisan storage:link` so Nginx can serve `/storage/...`.
 - `docker compose restart` only restarts running containers. After a Dockerfile or compose change, use `docker compose up -d --build`.
 - After changing `backend/.env`, run `docker compose restart app nginx`.
 - `docker compose down -v` deletes the database data. `docker compose down` keeps it.

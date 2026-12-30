@@ -12,7 +12,7 @@ export function Logo({ light = false }: LogoProps) {
       </span>
       <span
         className={`text-[1.125rem] font-semibold tracking-tight ${
-          light ? "text-white" : "text-zinc-900"
+          light ? "text-white" : "text-zinc-900 dark:text-zinc-100"
         }`}
       >
         Orange<span className="text-orange-500">Flow</span>

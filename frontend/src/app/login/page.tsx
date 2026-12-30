@@ -4,7 +4,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Logo } from "@/components/logo";
-import { AuthError, getCurrentUser, login } from "@/lib/auth";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { getSessionUser, login } from "@/lib/auth";
 import {
   AlertIcon,
   CheckCircleIcon,
@@ -15,7 +16,7 @@ import {
 } from "@/components/icons";
 
 const inputClass =
-  "w-full rounded-lg border border-zinc-300 bg-white py-2.5 pl-9 pr-3 text-[1rem] text-zinc-900 outline-none transition placeholder:text-zinc-400 focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20";
+  "w-full rounded-lg border border-zinc-300 bg-white py-2.5 pl-9 pr-3 text-[1rem] text-zinc-900 outline-none transition placeholder:text-zinc-400 focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:bg-zinc-900";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -30,22 +31,25 @@ export default function LoginPage() {
   useEffect(() => {
     let active = true;
 
-    getCurrentUser()
-      .then(() => {
-        if (active) {
+    getSessionUser()
+      .then((user) => {
+        if (!active) return;
+
+        if (user) {
           router.replace("/dashboard");
+          return;
         }
+
+        setCheckingSession(false);
       })
       .catch((sessionError: unknown) => {
         if (!active) return;
 
-        if (!(sessionError instanceof AuthError && sessionError.status === 401)) {
-          setError(
-            sessionError instanceof Error
-              ? sessionError.message
-              : "Unable to verify your session. Please try again.",
-          );
-        }
+        setError(
+          sessionError instanceof Error
+            ? sessionError.message
+            : "Unable to verify your session. Please try again.",
+        );
         setCheckingSession(false);
       });
 
@@ -90,16 +94,16 @@ export default function LoginPage() {
 
   if (checkingSession) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-white text-[1rem] text-zinc-500">
+      <main className="flex min-h-screen items-center justify-center bg-white text-[1rem] text-zinc-500 dark:bg-zinc-950 dark:text-zinc-400">
         Checking your session...
       </main>
     );
   }
 
   return (
-    <div className="grid min-h-screen bg-white lg:grid-cols-[1.05fr_1fr]">
+    <div className="grid min-h-screen bg-white dark:bg-zinc-950 lg:grid-cols-[1.05fr_1fr]">
       {/* Brand panel */}
-      <div className="relative hidden flex-col justify-between overflow-hidden bg-zinc-950 p-10 text-white lg:flex">
+      <div className="relative hidden flex-col justify-between overflow-hidden bg-zinc-950 p-10 text-white dark:bg-zinc-900 lg:flex">
         <div className="pointer-events-none absolute -right-24 -top-24 h-[420px] w-[420px] rounded-full bg-orange-600/30 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-32 -left-20 h-[360px] w-[360px] rounded-full bg-orange-500/10 blur-3xl" />
 
@@ -139,16 +143,20 @@ export default function LoginPage() {
       </div>
 
       {/* Form panel */}
-      <div className="flex flex-col items-center justify-center bg-white px-5 py-10 sm:px-10">
+      <div className="flex flex-col items-center justify-center bg-white px-5 py-10 dark:bg-zinc-950 sm:px-10">
         <div className="w-full max-w-[380px]">
+          <div className="mb-6 flex justify-end">
+            <ThemeToggle />
+          </div>
+
           <div className="mb-8 lg:hidden">
             <Logo />
           </div>
 
-          <h2 className="text-[1.6923rem] font-semibold tracking-tight text-zinc-900">
+          <h2 className="text-[1.6923rem] font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
             Welcome back
           </h2>
-          <p className="mt-1.5 text-[1rem] text-zinc-500">
+          <p className="mt-1.5 text-[1rem] text-zinc-500 dark:text-zinc-400">
             Sign in to your OrangeFlow workspace.
           </p>
 
@@ -156,7 +164,7 @@ export default function LoginPage() {
             {error && (
               <div
                 role="alert"
-                className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-[0.9231rem] text-red-700"
+                className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-[0.9231rem] text-red-700 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-300"
               >
                 <AlertIcon className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>{error}</span>
@@ -166,12 +174,12 @@ export default function LoginPage() {
             <div>
               <label
                 htmlFor="email"
-                className="mb-1.5 block text-[0.9231rem] font-medium text-zinc-700"
+                className="mb-1.5 block text-[0.9231rem] font-medium text-zinc-700 dark:text-zinc-300"
               >
                 Email address
               </label>
               <div className="relative">
-                <MailIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+                <MailIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400 dark:text-zinc-500" />
                 <input
                   id="email"
                   name="email"
@@ -188,12 +196,12 @@ export default function LoginPage() {
             <div>
               <label
                 htmlFor="password"
-                className="mb-1.5 block text-[0.9231rem] font-medium text-zinc-700"
+                className="mb-1.5 block text-[0.9231rem] font-medium text-zinc-700 dark:text-zinc-300"
               >
                 Password
               </label>
               <div className="relative">
-                <LockIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+                <LockIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400 dark:text-zinc-500" />
                 <input
                   id="password"
                   name="password"
@@ -208,7 +216,7 @@ export default function LoginPage() {
                   type="button"
                   onClick={() => setShowPassword((value) => !value)}
                   aria-label={showPassword ? "Hide password" : "Show password"}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-600"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-600 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
                 >
                   {showPassword ? (
                     <EyeOffIcon className="h-4 w-4" />
@@ -220,18 +228,18 @@ export default function LoginPage() {
             </div>
 
             <div className="flex items-center justify-between pt-0.5">
-              <label className="inline-flex cursor-pointer items-center gap-2 text-[0.9231rem] text-zinc-600">
+              <label className="inline-flex cursor-pointer items-center gap-2 text-[0.9231rem] text-zinc-600 dark:text-zinc-400">
                 <input
                   type="checkbox"
                   checked={remember}
                   onChange={(event) => setRemember(event.target.checked)}
-                  className="h-3.5 w-3.5 rounded border-zinc-300 accent-orange-600"
+                  className="h-3.5 w-3.5 rounded border-zinc-300 accent-orange-600 dark:border-zinc-600"
                 />
                 Remember me
               </label>
               <Link
                 href="/password-reset"
-                className="text-[0.9231rem] font-medium text-orange-600 transition hover:text-orange-700"
+                className="text-[0.9231rem] font-medium text-orange-600 transition hover:text-orange-700 dark:text-orange-400 dark:hover:text-orange-300"
               >
                 Forgot password?
               </Link>
@@ -240,7 +248,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={submitting}
-              className="mt-1 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-orange-600 px-4 py-2.5 text-[1rem] font-medium text-white transition hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-orange-500/40 disabled:cursor-not-allowed disabled:opacity-60"
+              className="mt-1 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-orange-600 px-4 py-2.5 text-[1rem] font-medium text-white transition hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-orange-500/40 disabled:cursor-not-allowed disabled:opacity-60 dark:hover:bg-orange-500"
             >
               {submitting && (
                 <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none">
@@ -264,7 +272,7 @@ export default function LoginPage() {
             </button>
           </form>
 
-          <p className="mt-7 text-center text-[0.9231rem] text-zinc-500">
+          <p className="mt-7 text-center text-[0.9231rem] text-zinc-500 dark:text-zinc-400">
             Need an account? Ask your workspace admin to invite you.
           </p>
         </div>

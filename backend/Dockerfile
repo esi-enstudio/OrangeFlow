@@ -1,7 +1,9 @@
 FROM php:8.5-fpm-alpine
 
 RUN apk add --no-cache bash git curl libpq-dev icu-dev libzip-dev oniguruma-dev \
-    && docker-php-ext-install pdo_pgsql pgsql bcmath intl zip
+        libpng-dev libjpeg-turbo-dev freetype-dev libwebp-dev \
+    && docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp \
+    && docker-php-ext-install pdo_pgsql pgsql bcmath intl zip gd exif
 
 RUN apk add --no-cache --virtual .build-deps $PHPIZE_DEPS \
     && pecl install redis \
