@@ -4,6 +4,7 @@ const pageTitles: Record<string, string> = {
   "/profile": "Profile",
   "/logout": "Logout",
   "/password-reset": "Password Reset",
+  "/settings": "Settings",
 };
 
 export function getPageTitle(pathname: string): string {
