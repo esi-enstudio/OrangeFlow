@@ -95,6 +95,9 @@ docker compose exec app php artisan test # Laravel tests
 - **Redis:** use it for cache, queue, and session. Do not switch back to `database` or `file` drivers.
 - **Backend code:** follow Laravel conventions (`backend/AGENTS.md` has extra Laravel notes). Keep controllers thin; use Form Requests and Services when logic grows.
 - **Frontend code:** TypeScript, App Router, `src/` folder, `@/*` import alias, Tailwind CSS v4 utilities. Call the backend only through `NEXT_PUBLIC_API_URL`.
+- **Font size:** the project standard font size is **13px**. `html` and `body` are set to 13px in `frontend/src/app/globals.css`. Keep body text at 13px. Use small helper text at 11-12px and headings at 18px or more. Do not change the base font size.
+- **Frontend pages:** `/login`, `/logout`, `/password-reset` (email form; add `?token=...` to show the new-password form), and `/dashboard`. `/` redirects to `/login`. Auth pages are design previews only and are not connected to the API yet.
+- **Frontend visuals:** use the orange-600 accent, zinc neutrals, white cards with 1px zinc-200 borders, and rounded-xl corners. Shared pieces live in `frontend/src/components/`.
 - **Docker:** PHP extensions live in `backend/Dockerfile`. Nginx config lives in `backend/docker/nginx/default.conf`. The app container runs as UID 1000 to match the host user.
 - Do not add new services or libraries unless the task needs them.
 
