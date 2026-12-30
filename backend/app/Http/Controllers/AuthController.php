@@ -1,0 +1,117 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Exceptions\LoginOtpAccountBlockedException;
+use App\Exceptions\LoginOtpDeliveryException;
+use App\Http\Requests\LoginRequest;
+use App\Http\Requests\ResendLoginOtpRequest;
+use App\Http\Requests\UpdateLoginOtpSettingRequest;
+use App\Http\Requests\VerifyLoginOtpRequest;
+use App\Models\User;
+use App\Services\LoginOtpService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\ValidationException;
+
+class AuthController extends Controller
+{
+    public function login(LoginRequest $request, LoginOtpService $otp): JsonResponse
+    {
+        $credentials = $request->validated();
+        $user = User::where('email', $credentials['email'])->first();
+        $validPassword = $user !== null && Hash::check($credentials['password'], $user->password);
+
+        if (! $validPassword) {
+            throw ValidationException::withMessages([
+                'email' => ['The provided credentials are incorrect.'],
+            ]);
+        }
+
+        if ($user->isOtpBlocked()) {
+            return $this->blockedResponse();
+        }
+
+        if ($user->login_otp_enabled) {
+            try {
+                $challengeId = $otp->issue($user, $request->boolean('remember'));
+            } catch (LoginOtpAccountBlockedException) {
+                return $this->blockedResponse();
+            } catch (LoginOtpDeliveryException) {
+                return response()->json([
+                    'message' => 'Unable to deliver the sign-in code right now. Please try again later.',
+                ], 503);
+            }
+
+            return response()->json([
+                'otp_required' => true,
+                'challenge_id' => $challengeId,
+            ], 202);
+        }
+
+        return $this->authenticate($request, $user, $request->boolean('remember'));
+    }
+
+    public function verify(VerifyLoginOtpRequest $request, LoginOtpService $otp): JsonResponse
+    {
+        try {
+            $verification = $otp->verify(
+                $request->validated('challenge_id'),
+                $request->validated('code'),
+            );
+        } catch (LoginOtpAccountBlockedException) {
+            return $this->blockedResponse();
+        }
+
+        return $this->authenticate(
+            $request,
+            $verification['user'],
+            $verification['remember'],
+        );
+    }
+
+    public function resend(ResendLoginOtpRequest $request, LoginOtpService $otp): JsonResponse
+    {
+        try {
+            $otp->resend($request->validated('challenge_id'));
+        } catch (LoginOtpAccountBlockedException) {
+            return $this->blockedResponse();
+        } catch (LoginOtpDeliveryException) {
+            return response()->json([
+                'message' => 'Unable to deliver the sign-in code right now. Please try again later.',
+            ], 503);
+        }
+
+        return response()->json(['message' => 'A new sign-in code was sent.']);
+    }
+
+    public function updateLoginOtpSetting(
+        UpdateLoginOtpSettingRequest $request,
+        LoginOtpService $otp,
+    ): JsonResponse {
+        /** @var User $user */
+        $user = $request->user();
+        $user = $otp->updateSetting($user, $request->boolean('enabled'));
+
+        return response()->json([
+            'login_otp_enabled' => $user->login_otp_enabled,
+        ]);
+    }
+
+    private function authenticate(Request $request, User $user, bool $remember): JsonResponse
+    {
+        Auth::guard('web')->login($user, $remember);
+        $request->session()->regenerate();
+
+        return response()->json(['user' => $user->toAuthPayload()]);
+    }
+
+    private function blockedResponse(): JsonResponse
+    {
+        return response()->json([
+            'message' => LoginOtpAccountBlockedException::MESSAGE,
+        ], 423);
+    }
+}

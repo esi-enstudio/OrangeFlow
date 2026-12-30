@@ -21,6 +21,27 @@ Laravel is a web application framework with expressive, elegant syntax. We belie
 
 Laravel is accessible, powerful, and provides tools required for large, robust applications.
 
+## Email OTP login
+
+Email one-time codes are the current second-factor delivery method. Configure a real Laravel mail transport before using OTP sign-in outside tests; the default `MAIL_MAILER=log` transport is intentionally rejected outside the testing environment so codes are not written to logs.
+
+For SMTP, set these values in `backend/.env` using credentials from your mail provider:
+
+```dotenv
+MAIL_MAILER=smtp
+MAIL_SCHEME=tls
+MAIL_HOST=<smtp-host>
+MAIL_PORT=587
+MAIL_USERNAME=<smtp-username>
+MAIL_PASSWORD=<smtp-password>
+MAIL_FROM_ADDRESS=<verified-sender-address>
+MAIL_FROM_NAME="${APP_NAME}"
+```
+
+Use the scheme and port required by your provider. Keep credentials out of source control. After changing `backend/.env`, restart the app and Nginx containers.
+
+Regular accounts are blocked after three incorrect OTPs, including failures across separate challenges. A super admin is exempt and can review and unblock accounts in Settings; unblocking clears the failure count and invalidates any pending code.
+
 ## Learning Laravel
 
 Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.

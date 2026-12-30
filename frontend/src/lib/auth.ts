@@ -2,9 +2,21 @@ export interface AuthUser {
   id: number;
   name: string;
   email: string;
-  role: "super_admin";
+  role: string;
   avatarUrl: string | null;
+  loginOtpEnabled: boolean;
 }
+
+export interface OtpBlockedAccount {
+  id: number;
+  name: string;
+  email: string;
+  blockedAt: string;
+}
+
+export type LoginResult =
+  | { otpRequired: false; user: AuthUser }
+  | { otpRequired: true; challengeId: string };
 
 export class AuthError extends Error {
   constructor(
@@ -28,6 +40,10 @@ export function apiBaseUrl(): string {
 
 function endpoint(path: string): string {
   return `${apiBaseUrl()}/api/auth/${path}`;
+}
+
+function adminEndpoint(path: string): string {
+  return `${apiBaseUrl()}/api/admin/${path}`;
 }
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -84,7 +100,9 @@ function parseUser(body: unknown): AuthUser {
     typeof user.id !== "number" ||
     typeof user.name !== "string" ||
     typeof user.email !== "string" ||
-    user.role !== "super_admin"
+    typeof user.role !== "string" ||
+    user.role.length === 0 ||
+    typeof user.login_otp_enabled !== "boolean"
   ) {
     throw new Error("The authentication service returned an invalid user response.");
   }
@@ -95,7 +113,20 @@ function parseUser(body: unknown): AuthUser {
     email: user.email,
     role: user.role,
     avatarUrl: typeof user.avatar_url === "string" ? user.avatar_url : null,
+    loginOtpEnabled: user.login_otp_enabled,
   };
+}
+
+function parseLoginResult(body: unknown): LoginResult {
+  if (isRecord(body) && body.otp_required === true) {
+    if (typeof body.challenge_id !== "string" || body.challenge_id.length === 0) {
+      throw new Error("The authentication service returned an invalid OTP challenge.");
+    }
+
+    return { otpRequired: true, challengeId: body.challenge_id };
+  }
+
+  return { otpRequired: false, user: parseUser(body) };
 }
 
 export async function csrfToken(): Promise<string> {
@@ -117,7 +148,7 @@ export async function login(
   email: string,
   password: string,
   remember: boolean,
-): Promise<AuthUser> {
+): Promise<LoginResult> {
   const token = await csrfToken();
   const body = await request(endpoint("login"), {
     method: "POST",
@@ -128,7 +159,51 @@ export async function login(
     body: JSON.stringify({ email, password, remember }),
   });
 
+  return parseLoginResult(body);
+}
+
+export async function verifyLoginOtp(challengeId: string, code: string): Promise<AuthUser> {
+  const token = await csrfToken();
+  const body = await request(endpoint("login/verify"), {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-XSRF-TOKEN": token,
+    },
+    body: JSON.stringify({ challenge_id: challengeId, code }),
+  });
+
   return parseUser(body);
+}
+
+export async function resendLoginOtp(challengeId: string): Promise<void> {
+  const token = await csrfToken();
+  await request(endpoint("login/resend"), {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-XSRF-TOKEN": token,
+    },
+    body: JSON.stringify({ challenge_id: challengeId }),
+  });
+}
+
+export async function updateLoginOtpSetting(enabled: boolean): Promise<boolean> {
+  const token = await csrfToken();
+  const body = await request(endpoint("login-otp-setting"), {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      "X-XSRF-TOKEN": token,
+    },
+    body: JSON.stringify({ enabled }),
+  });
+
+  if (!isRecord(body) || typeof body.login_otp_enabled !== "boolean") {
+    throw new Error("The authentication service returned an invalid OTP setting.");
+  }
+
+  return body.login_otp_enabled;
 }
 
 export async function getSessionUser(): Promise<AuthUser | null> {
@@ -143,6 +218,41 @@ export async function getSessionUser(): Promise<AuthUser | null> {
 
 export async function getCurrentUser(): Promise<AuthUser> {
   return parseUser(await request(endpoint("user")));
+}
+
+export async function getBlockedAccounts(): Promise<OtpBlockedAccount[]> {
+  const body = await request(adminEndpoint("blocked-users"));
+
+  if (!isRecord(body) || !Array.isArray(body.users)) {
+    throw new Error("The authentication service returned an invalid blocked-account list.");
+  }
+
+  return body.users.map((account) => {
+    if (
+      !isRecord(account) ||
+      typeof account.id !== "number" ||
+      typeof account.name !== "string" ||
+      typeof account.email !== "string" ||
+      typeof account.blocked_at !== "string"
+    ) {
+      throw new Error("The authentication service returned an invalid blocked account.");
+    }
+
+    return {
+      id: account.id,
+      name: account.name,
+      email: account.email,
+      blockedAt: account.blocked_at,
+    };
+  });
+}
+
+export async function unblockAccount(userId: number): Promise<void> {
+  const token = await csrfToken();
+  await request(adminEndpoint(`users/${userId}/unblock`), {
+    method: "POST",
+    headers: { "X-XSRF-TOKEN": token },
+  });
 }
 
 export async function logout(): Promise<void> {

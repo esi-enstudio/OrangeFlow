@@ -12,6 +12,10 @@ export const loginSchema = z.object({
   remember: z.boolean(),
 });
 
+export const loginOtpSchema = z.object({
+  code: z.string().regex(/^\d{6}$/, "Enter the 6-digit code sent to your email."),
+});
+
 export const resetRequestSchema = z.object({
   email: emailSchema,
 });
@@ -53,6 +57,7 @@ export const profilePasswordSchema = z
   });
 
 export type LoginFormValues = z.infer<typeof loginSchema>;
+export type LoginOtpFormValues = z.infer<typeof loginOtpSchema>;
 export type ProfileFormValues = z.infer<typeof profileSchema>;
 export type ProfilePasswordFormValues = z.infer<typeof profilePasswordSchema>;
 export type ResetRequestFormValues = z.infer<typeof resetRequestSchema>;

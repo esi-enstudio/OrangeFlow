@@ -2,11 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Mail\LoginOtpMail;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful;
 use Tests\TestCase;
 
@@ -83,12 +85,14 @@ class SuperAdminAuthTest extends TestCase
         $this->assertSame('member', $user->fresh()->role);
     }
 
-    public function test_only_super_admins_can_sign_in_and_failures_are_generic(): void
+    public function test_invalid_password_is_rejected_and_members_can_request_otp(): void
     {
         $member = User::factory()->create([
             'email' => 'member@example.test',
             'password' => 'Correct-Horse-Battery-2',
         ]);
+        Mail::fake();
+        $this->get('/sanctum/csrf-cookie')->assertNoContent();
 
         $invalidPassword = $this->postJson('/api/auth/login', [
             'email' => $member->email,
@@ -100,8 +104,10 @@ class SuperAdminAuthTest extends TestCase
         ]);
 
         $invalidPassword->assertUnprocessable();
-        $memberLogin->assertUnprocessable();
-        $this->assertSame($invalidPassword->json('message'), $memberLogin->json('message'));
+        $memberLogin
+            ->assertAccepted()
+            ->assertJsonPath('otp_required', true);
+        $this->assertGuest('web');
     }
 
     public function test_login_is_limited_to_three_attempts_per_minute(): void
@@ -126,12 +132,25 @@ class SuperAdminAuthTest extends TestCase
             'password' => 'Correct-Horse-Battery-2',
             'role' => 'super_admin',
         ]);
+        Mail::fake();
         $this->get('/sanctum/csrf-cookie')->assertNoContent();
         $oldSessionId = app('session')->driver()->getId();
 
-        $this->postJson('/api/auth/login', [
+        $loginResponse = $this->postJson('/api/auth/login', [
             'email' => $admin->email,
             'password' => 'Correct-Horse-Battery-2',
+        ]);
+        $loginResponse
+            ->assertAccepted()
+            ->assertJsonPath('otp_required', true);
+
+        $this->assertGuest('web');
+        $mail = Mail::sent(LoginOtpMail::class)->first();
+        $this->assertNotNull($mail);
+
+        $this->postJson('/api/auth/login/verify', [
+            'challenge_id' => $loginResponse->json('challenge_id'),
+            'code' => $mail->code,
         ])
             ->assertOk()
             ->assertJsonPath('user.id', $admin->id)

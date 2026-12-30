@@ -45,6 +45,10 @@ export function WorkspaceLayout({
     .join("")
     .slice(0, 2)
     .toUpperCase();
+  const roleLabel =
+    user.role === "super_admin"
+      ? "Super Admin"
+      : user.role.replaceAll("_", " ").replace(/^\w/, (letter) => letter.toUpperCase());
 
   return (
     <div className="min-h-screen bg-[#f6f7f9] text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
@@ -148,7 +152,7 @@ export function WorkspaceLayout({
                   {user.name}
                 </p>
                 <p className="truncate text-[0.8462rem] text-zinc-500 dark:text-zinc-400">
-                  Super Admin
+                  {roleLabel}
                 </p>
               </div>
             </div>
@@ -158,7 +162,7 @@ export function WorkspaceLayout({
               title="Sign out"
               className="rounded-md p-1.5 text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
             >
-              <LogOutIcon className="h-4 w-4" />
+              <LogOutIcon className="h-4 w-4 rotate-180" />
             </Link>
           </div>
         </div>

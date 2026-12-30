@@ -1,12 +1,13 @@
 <?php
 
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\OtpBlockedAccountController;
 use App\Http\Controllers\ProfileController;
-use App\Models\User;
+use App\Http\Middleware\EnsureOtpAccountNotBlocked;
+use App\Http\Middleware\EnsureSuperAdmin;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Validation\ValidationException;
 
 Route::get('/health', function () {
     return response()->json([
@@ -19,36 +20,28 @@ Route::prefix('auth')->group(function () {
     Route::get('/session', function (Request $request) {
         $user = Auth::guard('web')->user();
 
+        if ($user?->isOtpBlocked()) {
+            Auth::guard('web')->logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+            $user = null;
+        }
+
         return response()->json([
             'user' => $user?->toAuthPayload(),
         ]);
     });
 
-    Route::post('/login', function (Request $request) {
-        $credentials = $request->validate([
-            'email' => ['required', 'email'],
-            'password' => ['required', 'string'],
-            'remember' => ['sometimes', 'boolean'],
-        ]);
+    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:3,1,login');
+    Route::post('/login/verify', [AuthController::class, 'verify'])->middleware('throttle:10,1,login-otp-verify');
+    Route::post('/login/resend', [AuthController::class, 'resend'])->middleware('throttle:3,1,login-otp-resend');
 
-        $user = User::where('email', $credentials['email'])->first();
-        $validPassword = $user !== null && Hash::check($credentials['password'], $user->password);
+    Route::middleware(['auth:sanctum', EnsureOtpAccountNotBlocked::class])->patch(
+        '/login-otp-setting',
+        [AuthController::class, 'updateLoginOtpSetting'],
+    );
 
-        if (! $validPassword || $user->role !== 'super_admin') {
-            throw ValidationException::withMessages([
-                'email' => ['The provided credentials are incorrect.'],
-            ]);
-        }
-
-        Auth::guard('web')->login($user, $request->boolean('remember'));
-        $request->session()->regenerate();
-
-        return response()->json([
-            'user' => $user->toAuthPayload(),
-        ]);
-    })->middleware('throttle:3,1');
-
-    Route::middleware('auth:sanctum')->get('/user', function (Request $request) {
+    Route::middleware(['auth:sanctum', EnsureOtpAccountNotBlocked::class])->get('/user', function (Request $request) {
         return response()->json([
             'user' => $request->user()->toAuthPayload(),
         ]);
@@ -63,10 +56,19 @@ Route::prefix('auth')->group(function () {
     });
 });
 
-Route::middleware('auth:sanctum')->prefix('profile')->group(function () {
+Route::middleware(['auth:sanctum', EnsureOtpAccountNotBlocked::class])->prefix('profile')->group(function () {
     Route::get('/', [ProfileController::class, 'show']);
     Route::patch('/', [ProfileController::class, 'update']);
     Route::put('/password', [ProfileController::class, 'updatePassword']);
     Route::post('/avatar', [ProfileController::class, 'updateAvatar']);
     Route::delete('/avatar', [ProfileController::class, 'destroyAvatar']);
+});
+
+Route::middleware([
+    'auth:sanctum',
+    EnsureOtpAccountNotBlocked::class,
+    EnsureSuperAdmin::class,
+])->prefix('admin')->group(function () {
+    Route::get('/blocked-users', [OtpBlockedAccountController::class, 'index']);
+    Route::post('/users/{user}/unblock', [OtpBlockedAccountController::class, 'unblock']);
 });

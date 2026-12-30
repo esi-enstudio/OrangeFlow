@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Mail\LoginOtpMail;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 class ProfileTest extends TestCase
@@ -186,10 +188,19 @@ class ProfileTest extends TestCase
     public function test_password_change_keeps_the_current_session_valid(): void
     {
         $admin = $this->admin();
+        Mail::fake();
         $this->get('/sanctum/csrf-cookie')->assertNoContent();
-        $this->postJson('/api/auth/login', [
+
+        $loginResponse = $this->postJson('/api/auth/login', [
             'email' => 'admin@example.test',
             'password' => 'Correct-Horse-Battery-2',
+        ])->assertAccepted();
+        $mail = Mail::sent(LoginOtpMail::class)->first();
+        $this->assertNotNull($mail);
+
+        $this->postJson('/api/auth/login/verify', [
+            'challenge_id' => $loginResponse->json('challenge_id'),
+            'code' => $mail->code,
         ])->assertOk();
 
         $this->putJson('/api/profile/password', [
