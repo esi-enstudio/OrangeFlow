@@ -15,7 +15,7 @@ import {
 } from "@/components/icons";
 
 const inputClass =
-  "w-full rounded-lg border border-zinc-300 bg-white py-2.5 pl-9 pr-3 text-[13px] text-zinc-900 outline-none transition placeholder:text-zinc-400 focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20";
+  "w-full rounded-lg border border-zinc-300 bg-white py-2.5 pl-9 pr-3 text-[1rem] text-zinc-900 outline-none transition placeholder:text-zinc-400 focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20";
 
 function ResetContent() {
   const searchParams = useSearchParams();
@@ -78,15 +78,15 @@ function ResetContent() {
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
           <CheckCircleIcon className="h-6 w-6" />
         </div>
-        <h1 className="mt-5 text-[20px] font-semibold tracking-tight text-zinc-900">
+        <h1 className="mt-5 text-[1.5385rem] font-semibold tracking-tight text-zinc-900">
           Password updated
         </h1>
-        <p className="mt-2 text-[13px] leading-relaxed text-zinc-500">
+        <p className="mt-2 text-[1rem] leading-relaxed text-zinc-500">
           Your new password is saved. You can now sign in with it.
         </p>
         <Link
           href="/login"
-          className="mt-7 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-orange-600 px-4 py-2.5 text-[13px] font-medium text-white transition hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-orange-500/40"
+          className="mt-7 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-orange-600 px-4 py-2.5 text-[1rem] font-medium text-white transition hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-orange-500/40"
         >
           Back to sign in
         </Link>
@@ -101,10 +101,10 @@ function ResetContent() {
         <div className="mb-5 flex h-11 w-11 items-center justify-center rounded-xl bg-orange-50 text-orange-600">
           <LockIcon className="h-5 w-5" />
         </div>
-        <h1 className="text-[20px] font-semibold tracking-tight text-zinc-900">
+        <h1 className="text-[1.5385rem] font-semibold tracking-tight text-zinc-900">
           Set a new password
         </h1>
-        <p className="mt-2 text-[13px] leading-relaxed text-zinc-500">
+        <p className="mt-2 text-[1rem] leading-relaxed text-zinc-500">
           Choose a strong password with at least 8 characters.
         </p>
 
@@ -112,7 +112,7 @@ function ResetContent() {
           {error && (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-[12px] text-red-700"
+              className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-[0.9231rem] text-red-700"
             >
               <AlertIcon className="mt-0.5 h-4 w-4 shrink-0" />
               <span>{error}</span>
@@ -122,7 +122,7 @@ function ResetContent() {
           <div>
             <label
               htmlFor="new-password"
-              className="mb-1.5 block text-[12px] font-medium text-zinc-700"
+              className="mb-1.5 block text-[0.9231rem] font-medium text-zinc-700"
             >
               New password
             </label>
@@ -155,7 +155,7 @@ function ResetContent() {
           <div>
             <label
               htmlFor="confirm-password"
-              className="mb-1.5 block text-[12px] font-medium text-zinc-700"
+              className="mb-1.5 block text-[0.9231rem] font-medium text-zinc-700"
             >
               Confirm password
             </label>
@@ -176,7 +176,7 @@ function ResetContent() {
           <button
             type="submit"
             disabled={submitting}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-orange-600 px-4 py-2.5 text-[13px] font-medium text-white transition hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-orange-500/40 disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-orange-600 px-4 py-2.5 text-[1rem] font-medium text-white transition hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-orange-500/40 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {submitting ? "Saving..." : "Save new password"}
           </button>
@@ -185,7 +185,7 @@ function ResetContent() {
         <div className="mt-6 text-center">
           <Link
             href="/login"
-            className="inline-flex items-center gap-1.5 text-[12px] font-medium text-zinc-500 transition hover:text-zinc-800"
+            className="inline-flex items-center gap-1.5 text-[0.9231rem] font-medium text-zinc-500 transition hover:text-zinc-800"
           >
             <ArrowLeftIcon className="h-3.5 w-3.5" />
             Back to sign in
@@ -202,20 +202,20 @@ function ResetContent() {
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-orange-50 text-orange-600">
           <MailIcon className="h-6 w-6" />
         </div>
-        <h1 className="mt-5 text-[20px] font-semibold tracking-tight text-zinc-900">
+        <h1 className="mt-5 text-[1.5385rem] font-semibold tracking-tight text-zinc-900">
           Check your email
         </h1>
-        <p className="mt-2 text-[13px] leading-relaxed text-zinc-500">
+        <p className="mt-2 text-[1rem] leading-relaxed text-zinc-500">
           If an account exists for{" "}
           <span className="font-medium text-zinc-800">{email.trim()}</span>, we sent a
           link to reset your password.
         </p>
-        <p className="mt-4 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-[12px] text-zinc-500">
+        <p className="mt-4 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-[0.9231rem] text-zinc-500">
           Design preview only. No email was sent.
         </p>
         <Link
           href="/login"
-          className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-orange-600 px-4 py-2.5 text-[13px] font-medium text-white transition hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-orange-500/40"
+          className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-orange-600 px-4 py-2.5 text-[1rem] font-medium text-white transition hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-orange-500/40"
         >
           Back to sign in
         </Link>
@@ -225,7 +225,7 @@ function ResetContent() {
             setSent(false);
             setError("");
           }}
-          className="mt-4 text-[12px] font-medium text-zinc-500 transition hover:text-zinc-800"
+          className="mt-4 text-[0.9231rem] font-medium text-zinc-500 transition hover:text-zinc-800"
         >
           Use a different email
         </button>
@@ -239,10 +239,10 @@ function ResetContent() {
       <div className="mb-5 flex h-11 w-11 items-center justify-center rounded-xl bg-orange-50 text-orange-600">
         <LockIcon className="h-5 w-5" />
       </div>
-      <h1 className="text-[20px] font-semibold tracking-tight text-zinc-900">
+      <h1 className="text-[1.5385rem] font-semibold tracking-tight text-zinc-900">
         Forgot your password?
       </h1>
-      <p className="mt-2 text-[13px] leading-relaxed text-zinc-500">
+      <p className="mt-2 text-[1rem] leading-relaxed text-zinc-500">
         Enter your email address and we will send you a link to reset your password.
       </p>
 
@@ -250,7 +250,7 @@ function ResetContent() {
         {error && (
           <div
             role="alert"
-            className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-[12px] text-red-700"
+            className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-[0.9231rem] text-red-700"
           >
             <AlertIcon className="mt-0.5 h-4 w-4 shrink-0" />
             <span>{error}</span>
@@ -260,7 +260,7 @@ function ResetContent() {
         <div>
           <label
             htmlFor="reset-email"
-            className="mb-1.5 block text-[12px] font-medium text-zinc-700"
+            className="mb-1.5 block text-[0.9231rem] font-medium text-zinc-700"
           >
             Email address
           </label>
@@ -281,7 +281,7 @@ function ResetContent() {
         <button
           type="submit"
           disabled={submitting}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-orange-600 px-4 py-2.5 text-[13px] font-medium text-white transition hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-orange-500/40 disabled:cursor-not-allowed disabled:opacity-60"
+          className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-orange-600 px-4 py-2.5 text-[1rem] font-medium text-white transition hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-orange-500/40 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {submitting ? "Sending..." : "Send reset link"}
         </button>
@@ -290,7 +290,7 @@ function ResetContent() {
       <div className="mt-6 text-center">
         <Link
           href="/login"
-          className="inline-flex items-center gap-1.5 text-[12px] font-medium text-zinc-500 transition hover:text-zinc-800"
+          className="inline-flex items-center gap-1.5 text-[0.9231rem] font-medium text-zinc-500 transition hover:text-zinc-800"
         >
           <ArrowLeftIcon className="h-3.5 w-3.5" />
           Back to sign in
@@ -307,7 +307,7 @@ export default function PasswordResetPage() {
       <div className="mt-8 flex w-full justify-center">
         <Suspense
           fallback={
-            <div className="w-full max-w-[400px] rounded-2xl border border-zinc-200 bg-white p-8 text-center text-[13px] text-zinc-500 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+            <div className="w-full max-w-[400px] rounded-2xl border border-zinc-200 bg-white p-8 text-center text-[1rem] text-zinc-500 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
               Loading...
             </div>
           }

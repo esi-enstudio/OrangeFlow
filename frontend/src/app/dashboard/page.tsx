@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Logo } from "@/components/logo";
+import { AuthError, getCurrentUser, type AuthUser } from "@/lib/auth";
 import {
   BellIcon,
   CheckCircleIcon,
@@ -121,8 +123,74 @@ const cardClass =
   "rounded-xl border border-zinc-200 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.03)]";
 
 export default function DashboardPage() {
+  const router = useRouter();
+  const [authState, setAuthState] = useState<"checking" | "ready" | "error">("checking");
+  const [authError, setAuthError] = useState("");
+  const [user, setUser] = useState<AuthUser | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [activeNav, setActiveNav] = useState("Dashboard");
+
+  useEffect(() => {
+    let active = true;
+
+    getCurrentUser()
+      .then((currentUser) => {
+        if (active) {
+          setUser(currentUser);
+          setAuthState("ready");
+        }
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+
+        if (error instanceof AuthError && error.status === 401) {
+          router.replace("/login");
+          return;
+        }
+
+        setAuthError(
+          error instanceof Error
+            ? error.message
+            : "Unable to verify your session. Please try again.",
+        );
+        setAuthState("error");
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [router]);
+
+  if (authState === "checking") {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#f6f7f9] text-[1rem] text-zinc-500">
+        Checking your session...
+      </main>
+    );
+  }
+
+  if (authState !== "ready" || !user) {
+    return (
+      <main className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[#f6f7f9] px-4 text-center">
+        <p role="alert" className="text-[1rem] text-red-700">
+          {authError || "Your session could not be verified."}
+        </p>
+        <Link
+          href="/login"
+          className="rounded-lg bg-orange-600 px-4 py-2 text-[1rem] font-medium text-white hover:bg-orange-700"
+        >
+          Back to sign in
+        </Link>
+      </main>
+    );
+  }
+
+  const initials = user.name
+    .split(/\s+/)
+    .map((part) => part[0] ?? "")
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
 
   return (
     <div className="min-h-screen bg-[#f6f7f9] text-zinc-900">
@@ -155,7 +223,7 @@ export default function DashboardPage() {
         </div>
 
         <nav className="flex-1 space-y-1 px-3 py-4">
-          <p className="px-2 pb-2 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+          <p className="px-2 pb-2 text-[0.7692rem] font-semibold uppercase tracking-wider text-zinc-400">
             Workspace
           </p>
           {navItems.map((item) => {
@@ -170,7 +238,7 @@ export default function DashboardPage() {
                   setSidebarOpen(false);
                 }}
                 aria-current={active ? "page" : undefined}
-                className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium transition ${
+                className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[1rem] font-medium transition ${
                   active
                     ? "bg-orange-50 text-orange-700"
                     : "text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900"
@@ -187,12 +255,12 @@ export default function DashboardPage() {
 
         <div className="border-t border-zinc-100 p-3">
           <div className="flex items-center gap-2.5 rounded-lg px-1.5 py-1.5">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-orange-100 text-[11px] font-semibold text-orange-700">
-              AR
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-orange-100 text-[0.8462rem] font-semibold text-orange-700">
+              {initials}
             </div>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[12px] font-medium text-zinc-900">Arif Rahman</p>
-              <p className="truncate text-[11px] text-zinc-500">Admin</p>
+              <p className="truncate text-[0.9231rem] font-medium text-zinc-900">{user.name}</p>
+              <p className="truncate text-[0.8462rem] text-zinc-500">Super Admin</p>
             </div>
             <Link
               href="/logout"
@@ -224,7 +292,7 @@ export default function DashboardPage() {
               type="search"
               placeholder="Search projects, tasks..."
               aria-label="Search"
-              className="w-full rounded-lg border border-zinc-200 bg-zinc-50 py-1.5 pl-9 pr-3 text-[12px] text-zinc-900 outline-none transition placeholder:text-zinc-400 focus:border-orange-500 focus:bg-white focus:ring-2 focus:ring-orange-500/20"
+              className="w-full rounded-lg border border-zinc-200 bg-zinc-50 py-1.5 pl-9 pr-3 text-[0.9231rem] text-zinc-900 outline-none transition placeholder:text-zinc-400 focus:border-orange-500 focus:bg-white focus:ring-2 focus:ring-orange-500/20"
             />
           </div>
 
@@ -238,11 +306,11 @@ export default function DashboardPage() {
               <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-orange-500" />
             </button>
             <div className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-white py-1 pl-1 pr-2.5">
-              <div className="flex h-6 w-6 items-center justify-center rounded-full bg-orange-100 text-[10px] font-semibold text-orange-700">
-                AR
+              <div className="flex h-6 w-6 items-center justify-center rounded-full bg-orange-100 text-[0.7692rem] font-semibold text-orange-700">
+                {initials}
               </div>
-              <span className="hidden text-[12px] font-medium text-zinc-700 md:inline">
-                Arif Rahman
+              <span className="hidden text-[0.9231rem] font-medium text-zinc-700 md:inline">
+                {user.name}
               </span>
             </div>
           </div>
@@ -254,16 +322,16 @@ export default function DashboardPage() {
               <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-zinc-100 text-zinc-500">
                 <FolderIcon className="h-5 w-5" />
               </div>
-              <h1 className="mt-4 text-[18px] font-semibold tracking-tight text-zinc-900">
+              <h1 className="mt-4 text-[1.3846rem] font-semibold tracking-tight text-zinc-900">
                 {activeNav}
               </h1>
-              <p className="mt-1.5 max-w-[320px] text-[13px] text-zinc-500">
+              <p className="mt-1.5 max-w-[320px] text-[1rem] text-zinc-500">
                 This section is not built yet. It is part of the dashboard design preview.
               </p>
               <button
                 type="button"
                 onClick={() => setActiveNav("Dashboard")}
-                className="mt-5 rounded-lg border border-zinc-200 bg-white px-3.5 py-2 text-[12px] font-medium text-zinc-700 transition hover:bg-zinc-50"
+                className="mt-5 rounded-lg border border-zinc-200 bg-white px-3.5 py-2 text-[0.9231rem] font-medium text-zinc-700 transition hover:bg-zinc-50"
               >
                 Back to dashboard
               </button>
@@ -273,16 +341,16 @@ export default function DashboardPage() {
               {/* Greeting */}
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
-                  <h1 className="text-[22px] font-semibold tracking-tight text-zinc-900">
+                  <h1 className="text-[1.6923rem] font-semibold tracking-tight text-zinc-900">
                     Dashboard
                   </h1>
-                  <p className="mt-1 text-[13px] text-zinc-500">
-                    Welcome back, Arif. Here is what is happening in your workspace today.
+                  <p className="mt-1 text-[1rem] text-zinc-500">
+                    Welcome back, {user.name.split(/\s+/)[0]}. Here is what is happening in your workspace today.
                   </p>
                 </div>
                 <button
                   type="button"
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-orange-600 px-3.5 py-2 text-[12px] font-medium text-white transition hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-orange-500/40"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-orange-600 px-3.5 py-2 text-[0.9231rem] font-medium text-white transition hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-orange-500/40"
                 >
                   <PlusIcon className="h-4 w-4" />
                   New project
@@ -296,17 +364,17 @@ export default function DashboardPage() {
                   return (
                     <div key={stat.label} className={`${cardClass} p-4`}>
                       <div className="flex items-start justify-between">
-                        <p className="text-[12px] font-medium text-zinc-500">{stat.label}</p>
+                        <p className="text-[0.9231rem] font-medium text-zinc-500">{stat.label}</p>
                         <span
                           className={`flex h-8 w-8 items-center justify-center rounded-lg ${stat.tone}`}
                         >
                           <Icon className="h-4 w-4" />
                         </span>
                       </div>
-                      <p className="mt-2 text-[24px] font-semibold leading-none tracking-tight text-zinc-900">
+                      <p className="mt-2 text-[1.8462rem] font-semibold leading-none tracking-tight text-zinc-900">
                         {stat.value}
                       </p>
-                      <p className="mt-2.5 text-[11px] font-medium text-emerald-600">
+                      <p className="mt-2.5 text-[0.8462rem] font-medium text-emerald-600">
                         {stat.change}
                       </p>
                     </div>
@@ -319,16 +387,16 @@ export default function DashboardPage() {
                 <section className={`${cardClass} lg:col-span-2`}>
                   <div className="flex items-center justify-between border-b border-zinc-100 px-5 py-3.5">
                     <div>
-                      <h2 className="text-[14px] font-semibold text-zinc-900">
+                      <h2 className="text-[1.0769rem] font-semibold text-zinc-900">
                         Recent activity
                       </h2>
-                      <p className="text-[11px] text-zinc-500">
+                      <p className="text-[0.8462rem] text-zinc-500">
                         Latest updates from your team
                       </p>
                     </div>
                     <button
                       type="button"
-                      className="text-[12px] font-medium text-orange-600 transition hover:text-orange-700"
+                      className="text-[0.9231rem] font-medium text-orange-600 transition hover:text-orange-700"
                     >
                       View all
                     </button>
@@ -340,12 +408,12 @@ export default function DashboardPage() {
                         className="flex items-center gap-3 px-5 py-3"
                       >
                         <div
-                          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${activity.tone}`}
+                          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[0.8462rem] font-semibold ${activity.tone}`}
                         >
                           {activity.initials}
                         </div>
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-[13px] text-zinc-600">
+                          <p className="truncate text-[1rem] text-zinc-600">
                             <span className="font-medium text-zinc-900">
                               {activity.name}
                             </span>{" "}
@@ -354,10 +422,10 @@ export default function DashboardPage() {
                               {activity.target}
                             </span>
                           </p>
-                          <p className="text-[11px] text-zinc-400">{activity.time}</p>
+                          <p className="text-[0.8462rem] text-zinc-400">{activity.time}</p>
                         </div>
                         <span
-                          className={`hidden shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium sm:inline-flex ${activity.badge}`}
+                          className={`hidden shrink-0 rounded-full border px-2 py-0.5 text-[0.8462rem] font-medium sm:inline-flex ${activity.badge}`}
                         >
                           {activity.status}
                         </span>
@@ -368,14 +436,14 @@ export default function DashboardPage() {
 
                 {/* Project progress */}
                 <section className={`${cardClass} p-5`}>
-                  <h2 className="text-[14px] font-semibold text-zinc-900">
+                  <h2 className="text-[1.0769rem] font-semibold text-zinc-900">
                     Project progress
                   </h2>
 
                   <div className="mt-4 space-y-4">
                     {projects.map((project) => (
                       <div key={project.name}>
-                        <div className="flex items-center justify-between text-[12px]">
+                        <div className="flex items-center justify-between text-[0.9231rem]">
                           <span className="font-medium text-zinc-800">{project.name}</span>
                           <span className="text-zinc-500">{project.progress}%</span>
                         </div>
@@ -385,14 +453,14 @@ export default function DashboardPage() {
                             style={{ width: `${project.progress}%` }}
                           />
                         </div>
-                        <p className="mt-1 text-[11px] text-zinc-400">{project.meta}</p>
+                        <p className="mt-1 text-[0.8462rem] text-zinc-400">{project.meta}</p>
                       </div>
                     ))}
                   </div>
 
                   <div className="mt-5 rounded-lg border border-orange-100 bg-orange-50/60 p-3">
-                    <p className="text-[12px] font-medium text-orange-800">Weekly focus</p>
-                    <p className="mt-1 text-[11px] leading-relaxed text-orange-700/80">
+                    <p className="text-[0.9231rem] font-medium text-orange-800">Weekly focus</p>
+                    <p className="mt-1 text-[0.8462rem] leading-relaxed text-orange-700/80">
                       Finish the authentication flow before Friday.
                     </p>
                   </div>

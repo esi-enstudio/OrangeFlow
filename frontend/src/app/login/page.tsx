@@ -1,8 +1,10 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Logo } from "@/components/logo";
+import { AuthError, getCurrentUser, login } from "@/lib/auth";
 import {
   AlertIcon,
   CheckCircleIcon,
@@ -13,21 +15,48 @@ import {
 } from "@/components/icons";
 
 const inputClass =
-  "w-full rounded-lg border border-zinc-300 bg-white py-2.5 pl-9 pr-3 text-[13px] text-zinc-900 outline-none transition placeholder:text-zinc-400 focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20";
+  "w-full rounded-lg border border-zinc-300 bg-white py-2.5 pl-9 pr-3 text-[1rem] text-zinc-900 outline-none transition placeholder:text-zinc-400 focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20";
 
 export default function LoginPage() {
+  const router = useRouter();
+  const [checkingSession, setCheckingSession] = useState(true);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [remember, setRemember] = useState(true);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  useEffect(() => {
+    let active = true;
+
+    getCurrentUser()
+      .then(() => {
+        if (active) {
+          router.replace("/dashboard");
+        }
+      })
+      .catch((sessionError: unknown) => {
+        if (!active) return;
+
+        if (!(sessionError instanceof AuthError && sessionError.status === 401)) {
+          setError(
+            sessionError instanceof Error
+              ? sessionError.message
+              : "Unable to verify your session. Please try again.",
+          );
+        }
+        setCheckingSession(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [router]);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
-    setNotice("");
 
     const trimmedEmail = email.trim();
 
@@ -45,10 +74,26 @@ export default function LoginPage() {
     }
 
     setSubmitting(true);
-    window.setTimeout(() => {
+    try {
+      await login(trimmedEmail, password, remember);
+      router.replace("/dashboard");
+    } catch (loginError) {
+      setError(
+        loginError instanceof Error
+          ? loginError.message
+          : "Unable to sign in. Please try again.",
+      );
+    } finally {
       setSubmitting(false);
-      setNotice("Design preview only. Connect the Laravel API to enable sign in.");
-    }, 600);
+    }
+  }
+
+  if (checkingSession) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-white text-[1rem] text-zinc-500">
+        Checking your session...
+      </main>
+    );
   }
 
   return (
@@ -63,13 +108,13 @@ export default function LoginPage() {
         </div>
 
         <div className="relative max-w-[420px]">
-          <p className="mb-4 inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[11px] font-medium uppercase tracking-wider text-orange-300">
+          <p className="mb-4 inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[0.8462rem] font-medium uppercase tracking-wider text-orange-300">
             Workspace
           </p>
-          <h1 className="text-[32px] font-semibold leading-[1.15] tracking-tight">
+          <h1 className="text-[2.4615rem] font-semibold leading-[1.15] tracking-tight">
             Run your work in one calm place.
           </h1>
-          <p className="mt-4 text-[13px] leading-relaxed text-zinc-400">
+          <p className="mt-4 text-[1rem] leading-relaxed text-zinc-400">
             OrangeFlow brings projects, tasks and team updates together, so you always
             know what comes next.
           </p>
@@ -80,7 +125,7 @@ export default function LoginPage() {
               "Fast task tracking with simple statuses",
               "Secure access with password reset support",
             ].map((item) => (
-              <li key={item} className="flex items-start gap-2.5 text-[13px] text-zinc-200">
+              <li key={item} className="flex items-start gap-2.5 text-[1rem] text-zinc-200">
                 <CheckCircleIcon className="mt-0.5 h-4 w-4 shrink-0 text-orange-400" />
                 <span>{item}</span>
               </li>
@@ -88,7 +133,7 @@ export default function LoginPage() {
           </ul>
         </div>
 
-        <p className="relative text-[11px] text-zinc-500">
+        <p className="relative text-[0.8462rem] text-zinc-500">
           © OrangeFlow. All rights reserved.
         </p>
       </div>
@@ -100,10 +145,10 @@ export default function LoginPage() {
             <Logo />
           </div>
 
-          <h2 className="text-[22px] font-semibold tracking-tight text-zinc-900">
+          <h2 className="text-[1.6923rem] font-semibold tracking-tight text-zinc-900">
             Welcome back
           </h2>
-          <p className="mt-1.5 text-[13px] text-zinc-500">
+          <p className="mt-1.5 text-[1rem] text-zinc-500">
             Sign in to your OrangeFlow workspace.
           </p>
 
@@ -111,27 +156,17 @@ export default function LoginPage() {
             {error && (
               <div
                 role="alert"
-                className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-[12px] text-red-700"
+                className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-[0.9231rem] text-red-700"
               >
                 <AlertIcon className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>{error}</span>
               </div>
             )}
 
-            {notice && (
-              <div
-                role="status"
-                className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-[12px] text-emerald-700"
-              >
-                <CheckCircleIcon className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>{notice}</span>
-              </div>
-            )}
-
             <div>
               <label
                 htmlFor="email"
-                className="mb-1.5 block text-[12px] font-medium text-zinc-700"
+                className="mb-1.5 block text-[0.9231rem] font-medium text-zinc-700"
               >
                 Email address
               </label>
@@ -153,7 +188,7 @@ export default function LoginPage() {
             <div>
               <label
                 htmlFor="password"
-                className="mb-1.5 block text-[12px] font-medium text-zinc-700"
+                className="mb-1.5 block text-[0.9231rem] font-medium text-zinc-700"
               >
                 Password
               </label>
@@ -185,7 +220,7 @@ export default function LoginPage() {
             </div>
 
             <div className="flex items-center justify-between pt-0.5">
-              <label className="inline-flex cursor-pointer items-center gap-2 text-[12px] text-zinc-600">
+              <label className="inline-flex cursor-pointer items-center gap-2 text-[0.9231rem] text-zinc-600">
                 <input
                   type="checkbox"
                   checked={remember}
@@ -196,7 +231,7 @@ export default function LoginPage() {
               </label>
               <Link
                 href="/password-reset"
-                className="text-[12px] font-medium text-orange-600 transition hover:text-orange-700"
+                className="text-[0.9231rem] font-medium text-orange-600 transition hover:text-orange-700"
               >
                 Forgot password?
               </Link>
@@ -205,7 +240,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={submitting}
-              className="mt-1 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-orange-600 px-4 py-2.5 text-[13px] font-medium text-white transition hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-orange-500/40 disabled:cursor-not-allowed disabled:opacity-60"
+              className="mt-1 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-orange-600 px-4 py-2.5 text-[1rem] font-medium text-white transition hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-orange-500/40 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {submitting && (
                 <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none">
@@ -229,7 +264,7 @@ export default function LoginPage() {
             </button>
           </form>
 
-          <p className="mt-7 text-center text-[12px] text-zinc-500">
+          <p className="mt-7 text-center text-[0.9231rem] text-zinc-500">
             Need an account? Ask your workspace admin to invite you.
           </p>
         </div>

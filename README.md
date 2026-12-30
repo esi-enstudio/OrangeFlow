@@ -91,12 +91,24 @@ cd frontend && npm run dev
 # Run database migrations
 docker compose exec app php artisan migrate
 
+# Create the initial super-admin (the generated password is shown once)
+docker compose exec app php artisan admin:create admin@example.com
+
 # Clear Laravel caches
 docker compose exec app php artisan optimize:clear
 
 # Check API health
 curl http://localhost:8002/api/health
 ```
+
+The super-admin signs in at `http://localhost:3000/login`. Store the generated
+temporary password in a password manager; it is hashed in the database and
+cannot be retrieved later.
+
+Authentication uses Sanctum's first-party SPA session cookies, not bearer
+tokens. The backend `.env.example` configures `SANCTUM_STATEFUL_DOMAINS` for
+`localhost:3000`; update that value and the CORS allowed origin if the frontend
+uses a different origin. Login is limited to three attempts per minute.
 
 ## Notes
 
