@@ -15,10 +15,17 @@ import {
   Card,
   Input,
   Label,
+  Skeleton,
   buttonClassName,
   cardClassName,
 } from "@/components/ui";
-import { AuthError } from "@/lib/auth";
+import { WorkspaceLayout } from "@/components/workspace-layout";
+import {
+  AuthError,
+  peekSessionUser,
+  updateSessionCache,
+  type AuthUser,
+} from "@/lib/auth";
 import {
   profilePasswordSchema,
   profileSchema,
@@ -33,7 +40,14 @@ import {
   uploadAvatar,
   type Profile,
 } from "@/lib/profile";
-import { AlertIcon, ArrowLeftIcon, CheckCircleIcon, UploadIcon } from "@/components/icons";
+import {
+  AlertIcon,
+  ArrowLeftIcon,
+  CheckCircleIcon,
+  LockIcon,
+  UploadIcon,
+  UserIcon,
+} from "@/components/icons";
 
 function formatJoinedDate(value: string): string {
   const date = new Date(value);
@@ -73,6 +87,7 @@ export default function ProfilePage() {
       password_confirmation: "",
     },
   });
+  const [cachedUser] = useState<AuthUser | null>(() => peekSessionUser() ?? null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
   const [loadError, setLoadError] = useState("");
@@ -179,6 +194,7 @@ export default function ProfilePage() {
     try {
       const updated = await uploadAvatar(avatarFile);
       setProfile(updated);
+      updateSessionCache({ avatarUrl: updated.avatarUrl });
       setAvatarFile(null);
       setAvatarPreview(null);
 
@@ -214,6 +230,7 @@ export default function ProfilePage() {
     try {
       const updated = await removeAvatar();
       setProfile(updated);
+      updateSessionCache({ avatarUrl: updated.avatarUrl });
       setAvatarSuccess("Profile photo removed.");
     } catch (error) {
       if (error instanceof AuthError) {
@@ -241,6 +258,7 @@ export default function ProfilePage() {
     try {
       const updated = await updateProfile(values);
       setProfile(updated);
+      updateSessionCache({ name: updated.name, email: updated.email });
       profileForm.reset({ name: updated.name, email: updated.email });
       setProfileSuccess("Your profile has been updated.");
     } catch (error) {
@@ -318,8 +336,51 @@ export default function ProfilePage() {
   });
 
   if (loadState === "loading") {
+    if (cachedUser) {
+      return (
+        <WorkspaceLayout
+          user={cachedUser}
+          activeNav="Profile"
+          onActiveNavChange={() => router.push("/dashboard")}
+        >
+          <div
+            className="mx-auto w-full max-w-[860px]"
+            role="status"
+            aria-label="Loading your profile"
+          >
+            <Skeleton className="h-8 w-32" />
+            <Skeleton className="mt-2 h-4 w-64 max-w-full" />
+
+            <Card className="mt-6 p-5 sm:p-6">
+              <div className="flex items-center gap-4">
+                <Skeleton className="h-20 w-20 shrink-0 rounded-full" />
+                <div className="space-y-2">
+                  <Skeleton className="h-5 w-40" />
+                  <Skeleton className="h-4 w-52" />
+                  <Skeleton className="h-3.5 w-36" />
+                </div>
+              </div>
+              <Skeleton className="mt-5 h-4 w-72 max-w-full" />
+            </Card>
+
+            <Card className="mt-4 p-5 sm:p-6">
+              <Skeleton className="h-5 w-44" />
+              <Skeleton className="mt-2 h-4 w-64 max-w-full" />
+              <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                <Skeleton className="h-11 w-full rounded-lg" />
+                <Skeleton className="h-11 w-full rounded-lg" />
+              </div>
+              <div className="mt-5 flex justify-end">
+                <Skeleton className="h-9 w-28 rounded-lg" />
+              </div>
+            </Card>
+          </div>
+        </WorkspaceLayout>
+      );
+    }
+
     return (
-      <main className="relative flex min-h-screen flex-col items-center justify-center bg-[#f6f7f9] px-4 py-10 text-[1rem] text-zinc-500 dark:bg-zinc-950 dark:text-zinc-400">
+      <main className="relative flex min-h-screen flex-col items-center justify-center bg-[#f5f6f8] px-4 py-10 text-[1rem] text-zinc-500 dark:bg-zinc-950 dark:text-zinc-400">
         <div className="absolute right-4 top-4">
           <ThemeToggle />
         </div>
@@ -380,25 +441,23 @@ export default function ProfilePage() {
     .toUpperCase();
   const roleLabel = profile.role === "super_admin" ? "Super Admin" : profile.role;
   const passwordInputType = showPasswords ? "text" : "password";
+  const workspaceUser: AuthUser = {
+    id: profile.id,
+    name: profile.name,
+    email: profile.email,
+    role: profile.role,
+    avatarUrl: profile.avatarUrl,
+    loginOtpEnabled: cachedUser?.loginOtpEnabled ?? false,
+  };
 
   return (
-    <main className="min-h-screen bg-[#f6f7f9] px-4 py-8 dark:bg-zinc-950 sm:px-6">
-      <div className="mx-auto w-full max-w-[760px]">
-        <header className="flex flex-wrap items-center justify-between gap-3">
-          <Logo />
-          <div className="flex items-center gap-2">
-            <ThemeToggle />
-            <Link
-              href="/dashboard"
-              className={buttonClassName({ variant: "secondary", size: "small" })}
-            >
-              <ArrowLeftIcon className="h-3.5 w-3.5" />
-              Back to dashboard
-            </Link>
-          </div>
-        </header>
-
-        <div className="mt-8">
+    <WorkspaceLayout
+      user={workspaceUser}
+      activeNav="Profile"
+      onActiveNavChange={() => router.push("/dashboard")}
+    >
+      <div className="mx-auto w-full max-w-[860px]">
+        <div className="mb-6">
           <h1 className="text-[1.6923rem] font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
             Profile
           </h1>
@@ -407,28 +466,34 @@ export default function ProfilePage() {
           </p>
         </div>
 
-        <Card className="mt-6 p-5 sm:p-6">
-          <div className="flex flex-wrap items-center gap-4">
+        <Card className="relative overflow-hidden p-5 sm:p-6">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-r from-orange-500/10 via-amber-100/40 to-transparent dark:from-orange-500/15 dark:via-orange-500/5"
+          />
+          <div className="relative flex flex-wrap items-center gap-4">
             {avatarPreview ? (
               <Image
                 src={avatarPreview}
                 alt="Profile photo preview"
-                width={64}
-                height={64}
+                width={80}
+                height={80}
                 unoptimized
-                className="h-16 w-16 shrink-0 rounded-full object-cover ring-2 ring-orange-500/60"
+                className="h-20 w-20 shrink-0 rounded-full object-cover ring-2 ring-orange-500/60"
               />
             ) : profile.avatarUrl ? (
               <Image
                 src={profile.avatarUrl}
                 alt={`${profile.name} profile photo`}
-                width={64}
-                height={64}
+                width={80}
+                height={80}
                 unoptimized
-                className="h-16 w-16 shrink-0 rounded-full object-cover"
+                loading="lazy"
+                decoding="async"
+                className="h-20 w-20 shrink-0 rounded-full object-cover ring-1 ring-zinc-200 dark:ring-zinc-700"
               />
             ) : (
-              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-orange-100 text-[1.3846rem] font-semibold text-orange-700 dark:bg-orange-500/20 dark:text-orange-300">
+              <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-full bg-orange-100 text-[1.5385rem] font-semibold text-orange-700 ring-1 ring-orange-200 dark:bg-orange-500/20 dark:text-orange-300 dark:ring-orange-900/60">
                 {initials}
               </div>
             )}
@@ -542,12 +607,19 @@ export default function ProfilePage() {
           noValidate
           className={`${cardClassName} mt-4 p-5 sm:p-6`}
         >
-          <h2 className="text-[1.1538rem] font-semibold text-zinc-900 dark:text-zinc-100">
-            Personal information
-          </h2>
-          <p className="mt-1 text-[0.9231rem] text-zinc-500 dark:text-zinc-400">
-            Update the name and email for your account.
-          </p>
+          <div className="flex items-start gap-3">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-orange-50 text-orange-600 dark:bg-orange-500/15 dark:text-orange-400">
+              <UserIcon className="h-4 w-4" />
+            </span>
+            <div>
+              <h2 className="text-[1.1538rem] font-semibold text-zinc-900 dark:text-zinc-100">
+                Personal information
+              </h2>
+              <p className="mt-0.5 text-[0.9231rem] text-zinc-500 dark:text-zinc-400">
+                Update the name and email for your account.
+              </p>
+            </div>
+          </div>
 
           <div className="mt-5 grid gap-4 sm:grid-cols-2">
             <div>
@@ -626,13 +698,18 @@ export default function ProfilePage() {
           className={`${cardClassName} mt-4 p-5 sm:p-6`}
         >
           <div className="flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <h2 className="text-[1.1538rem] font-semibold text-zinc-900 dark:text-zinc-100">
-                Change password
-              </h2>
-              <p className="mt-1 text-[0.9231rem] text-zinc-500 dark:text-zinc-400">
-                Use at least 8 characters. Other devices will be signed out.
-              </p>
+            <div className="flex items-start gap-3">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-orange-50 text-orange-600 dark:bg-orange-500/15 dark:text-orange-400">
+                <LockIcon className="h-4 w-4" />
+              </span>
+              <div>
+                <h2 className="text-[1.1538rem] font-semibold text-zinc-900 dark:text-zinc-100">
+                  Change password
+                </h2>
+                <p className="mt-0.5 text-[0.9231rem] text-zinc-500 dark:text-zinc-400">
+                  Use at least 8 characters. Other devices will be signed out.
+                </p>
+              </div>
             </div>
             <Button
               variant="ghost"
@@ -746,6 +823,6 @@ export default function ProfilePage() {
           </div>
         </form>
       </div>
-    </main>
+    </WorkspaceLayout>
   );
 }

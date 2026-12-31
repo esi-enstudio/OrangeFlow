@@ -242,10 +242,7 @@ export default function LoginPage() {
   return (
     <div className="grid min-h-screen bg-white dark:bg-zinc-950 lg:grid-cols-[1.05fr_1fr]">
       {/* Brand panel */}
-      <div className="relative hidden flex-col justify-between overflow-hidden bg-zinc-950 p-10 text-white dark:bg-zinc-900 lg:flex">
-        <div className="pointer-events-none absolute -right-24 -top-24 h-[420px] w-[420px] rounded-full bg-orange-600/30 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-32 -left-20 h-[360px] w-[360px] rounded-full bg-orange-500/10 blur-3xl" />
-
+      <div className="auth-brand-panel relative hidden flex-col justify-between overflow-hidden p-10 text-white lg:flex">
         <div className="relative">
           <Logo light />
         </div>

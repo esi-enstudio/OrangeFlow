@@ -1,32 +1,61 @@
 "use client";
 
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { FontPreferencePicker } from "@/components/font-preference-picker";
 import { Logo } from "@/components/logo";
 import { useProjectBranding } from "@/components/project-branding-provider";
 import { SessionCheckingScreen } from "@/components/session-checking-screen";
-import { Button, Card } from "@/components/ui";
+import { Button, Card, Skeleton } from "@/components/ui";
 import { WorkspaceLayout } from "@/components/workspace-layout";
+import { FolderIcon, LockIcon, SlidersIcon, UserIcon } from "@/components/icons";
 import {
   AuthError,
   getBlockedAccounts,
   getSessionUser,
+  peekSessionUser,
   type OtpBlockedAccount,
   type AuthUser,
   unblockAccount,
   updateLoginOtpSetting,
+  updateSessionCache,
 } from "@/lib/auth";
 import { isProjectLogoSizeAllowed } from "@/lib/project-branding-data";
 import { uploadProjectLogo } from "@/lib/project-branding";
 
+function SettingsSectionHeader({
+  icon,
+  title,
+  description,
+}: {
+  icon: ReactNode;
+  title: string;
+  description: string;
+}) {
+  return (
+    <div className="flex items-start gap-3 border-b border-zinc-100 px-5 py-4 dark:border-zinc-800">
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-orange-50 text-orange-600 dark:bg-orange-500/15 dark:text-orange-400">
+        {icon}
+      </span>
+      <div className="min-w-0">
+        <h2 className="text-[1.0769rem] font-semibold text-zinc-900 dark:text-zinc-100">
+          {title}
+        </h2>
+        <p className="text-[0.8462rem] text-zinc-500 dark:text-zinc-400">{description}</p>
+      </div>
+    </div>
+  );
+}
+
 export default function SettingsPage() {
   const router = useRouter();
   const { logoUrl, loadError: brandingLoadError, setLogoUrl } = useProjectBranding();
-  const [authState, setAuthState] = useState<"checking" | "ready" | "error">("checking");
+  const [authState, setAuthState] = useState<"checking" | "ready" | "error">(() =>
+    peekSessionUser() ? "ready" : "checking",
+  );
   const [authError, setAuthError] = useState("");
-  const [user, setUser] = useState<AuthUser | null>(null);
+  const [user, setUser] = useState<AuthUser | null>(() => peekSessionUser() ?? null);
   const [otpSaving, setOtpSaving] = useState(false);
   const [otpError, setOtpError] = useState("");
   const [blockedAccounts, setBlockedAccounts] = useState<OtpBlockedAccount[] | null>(null);
@@ -110,6 +139,7 @@ export default function SettingsPage() {
       setUser((currentUser) =>
         currentUser ? { ...currentUser, loginOtpEnabled } : currentUser,
       );
+      updateSessionCache({ loginOtpEnabled });
     } catch (error) {
       setOtpError(
         error instanceof Error ? error.message : "Unable to update the OTP setting.",
@@ -207,27 +237,23 @@ export default function SettingsPage() {
       activeNav="Settings"
       onActiveNavChange={() => router.push("/dashboard")}
     >
+      <div className="mx-auto w-full max-w-[920px]">
       <div className="mb-6">
-        <div>
-          <h1 className="text-[1.6923rem] font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
-            Settings
-          </h1>
-          <p className="mt-1 text-[1rem] text-zinc-500 dark:text-zinc-400">
-            Manage your preferences and account security.
-          </p>
-        </div>
+        <h1 className="text-[1.6923rem] font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
+          Settings
+        </h1>
+        <p className="mt-1 text-[1rem] text-zinc-500 dark:text-zinc-400">
+          Manage your preferences and account security.
+        </p>
       </div>
 
       {user.role === "super_admin" && (
         <Card className="mb-4 min-w-0 overflow-hidden">
-          <div className="border-b border-zinc-100 px-5 py-3.5 dark:border-zinc-800">
-            <h2 className="text-[1.0769rem] font-semibold text-zinc-900 dark:text-zinc-100">
-              Project logo
-            </h2>
-            <p className="text-[0.8462rem] text-zinc-500 dark:text-zinc-400">
-              Set the logo shown across the workspace.
-            </p>
-          </div>
+          <SettingsSectionHeader
+            icon={<FolderIcon className="h-4 w-4" />}
+            title="Project logo"
+            description="Set the logo shown across the workspace."
+          />
           <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center">
             <div
               aria-label="Project logo preview"
@@ -306,14 +332,11 @@ export default function SettingsPage() {
       )}
 
       <Card className="min-w-0 overflow-hidden">
-        <div className="border-b border-zinc-100 px-5 py-3.5 dark:border-zinc-800">
-          <h2 className="text-[1.0769rem] font-semibold text-zinc-900 dark:text-zinc-100">
-            Appearance
-          </h2>
-          <p className="text-[0.8462rem] text-zinc-500 dark:text-zinc-400">
-            Adjust the typography used across the app.
-          </p>
-        </div>
+        <SettingsSectionHeader
+          icon={<SlidersIcon className="h-4 w-4" />}
+          title="Appearance"
+          description="Adjust the typography used across the app."
+        />
         <div className="p-5">
           <h3 className="text-[1rem] font-semibold text-zinc-800 dark:text-zinc-200">
             Typography
@@ -326,16 +349,13 @@ export default function SettingsPage() {
       </Card>
 
       <Card className="mt-4 min-w-0 overflow-hidden">
-        <div className="border-b border-zinc-100 px-5 py-3.5 dark:border-zinc-800">
-          <h2 className="text-[1.0769rem] font-semibold text-zinc-900 dark:text-zinc-100">
-            Security
-          </h2>
-          <p className="text-[0.8462rem] text-zinc-500 dark:text-zinc-400">
-            Manage the extra verification required when signing in.
-          </p>
-        </div>
-        <div className="flex items-center justify-between gap-5 p-5">
-          <div>
+        <SettingsSectionHeader
+          icon={<LockIcon className="h-4 w-4" />}
+          title="Security"
+          description="Manage the extra verification required when signing in."
+        />
+        <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:gap-5">
+          <div className="min-w-0">
             <h3 className="text-[1rem] font-semibold text-zinc-800 dark:text-zinc-200">
               Email verification code
             </h3>
@@ -378,19 +398,29 @@ export default function SettingsPage() {
 
       {user.role === "super_admin" && (
         <Card className="mt-4 min-w-0 overflow-hidden">
-          <div className="border-b border-zinc-100 px-5 py-3.5 dark:border-zinc-800">
-            <h2 className="text-[1.0769rem] font-semibold text-zinc-900 dark:text-zinc-100">
-              Blocked accounts
-            </h2>
-            <p className="text-[0.8462rem] text-zinc-500 dark:text-zinc-400">
-              Accounts blocked after three incorrect email verification codes.
-            </p>
-          </div>
+          <SettingsSectionHeader
+            icon={<UserIcon className="h-4 w-4" />}
+            title="Blocked accounts"
+            description="Accounts blocked after three incorrect email verification codes."
+          />
           <div className="p-5">
             {blockedAccountsError ? null : blockedAccounts === null ? (
-              <p className="text-[0.9231rem] text-zinc-500 dark:text-zinc-400">
-                Loading blocked accounts...
-              </p>
+              <div className="space-y-3" role="status" aria-label="Loading blocked accounts">
+                <div className="flex items-center justify-between gap-4">
+                  <div className="space-y-1.5">
+                    <Skeleton className="h-4 w-32" />
+                    <Skeleton className="h-3.5 w-44" />
+                  </div>
+                  <Skeleton className="h-8 w-20 rounded-lg" />
+                </div>
+                <div className="flex items-center justify-between gap-4">
+                  <div className="space-y-1.5">
+                    <Skeleton className="h-4 w-28" />
+                    <Skeleton className="h-3.5 w-40" />
+                  </div>
+                  <Skeleton className="h-8 w-20 rounded-lg" />
+                </div>
+              </div>
             ) : blockedAccounts.length === 0 ? (
               <p className="text-[0.9231rem] text-zinc-500 dark:text-zinc-400">
                 There are no blocked accounts.
@@ -433,6 +463,7 @@ export default function SettingsPage() {
           </div>
         </Card>
       )}
+      </div>
     </WorkspaceLayout>
   );
 }

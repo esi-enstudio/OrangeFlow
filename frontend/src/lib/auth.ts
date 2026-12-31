@@ -18,6 +18,40 @@ export type LoginResult =
   | { otpRequired: false; user: AuthUser }
   | { otpRequired: true; challengeId: string };
 
+const SESSION_CACHE_TTL_MS = 60_000;
+
+let sessionCache: { user: AuthUser | null; expiresAt: number } | null = null;
+
+/**
+ * Returns the cached session user synchronously when available, so client-side
+ * navigation between workspace pages can render immediately. `undefined` means
+ * the session has not been checked yet in this tab.
+ */
+export function peekSessionUser(): AuthUser | null | undefined {
+  if (!sessionCache || sessionCache.expiresAt <= Date.now()) {
+    return undefined;
+  }
+
+  return sessionCache.user;
+}
+
+function cacheSessionUser(user: AuthUser | null): void {
+  sessionCache = { user, expiresAt: Date.now() + SESSION_CACHE_TTL_MS };
+}
+
+export function updateSessionCache(patch: Partial<AuthUser>): void {
+  if (!sessionCache?.user) return;
+
+  sessionCache = {
+    user: { ...sessionCache.user, ...patch },
+    expiresAt: sessionCache.expiresAt,
+  };
+}
+
+export function clearSessionCache(): void {
+  sessionCache = null;
+}
+
 export class AuthError extends Error {
   constructor(
     message: string,
@@ -62,6 +96,10 @@ export async function request(url: string, options: RequestInit = {}): Promise<u
   const body: unknown = response.status === 204 ? undefined : await response.json();
 
   if (!response.ok) {
+    if (response.status === 401) {
+      clearSessionCache();
+    }
+
     let message = `Authentication request failed (${response.status}).`;
     const fieldErrors: Record<string, string[]> = {};
 
@@ -159,7 +197,9 @@ export async function login(
     body: JSON.stringify({ email, password, remember }),
   });
 
-  return parseLoginResult(body);
+  const result = parseLoginResult(body);
+  cacheSessionUser(result.otpRequired ? null : result.user);
+  return result;
 }
 
 export async function verifyLoginOtp(challengeId: string, code: string): Promise<AuthUser> {
@@ -173,7 +213,9 @@ export async function verifyLoginOtp(challengeId: string, code: string): Promise
     body: JSON.stringify({ challenge_id: challengeId, code }),
   });
 
-  return parseUser(body);
+  const user = parseUser(body);
+  cacheSessionUser(user);
+  return user;
 }
 
 export async function resendLoginOtp(challengeId: string): Promise<void> {
@@ -207,13 +249,28 @@ export async function updateLoginOtpSetting(enabled: boolean): Promise<boolean> 
 }
 
 export async function getSessionUser(): Promise<AuthUser | null> {
-  const body = await request(endpoint("session"));
-
-  if (isRecord(body) && body.user === null) {
-    return null;
+  const cached = peekSessionUser();
+  if (cached !== undefined) {
+    return cached;
   }
 
-  return parseUser(body);
+  try {
+    const body = await request(endpoint("session"));
+
+    if (isRecord(body) && body.user === null) {
+      cacheSessionUser(null);
+      return null;
+    }
+
+    const user = parseUser(body);
+    cacheSessionUser(user);
+    return user;
+  } catch (error) {
+    if (error instanceof AuthError && error.status === 401) {
+      cacheSessionUser(null);
+    }
+    throw error;
+  }
 }
 
 export async function getCurrentUser(): Promise<AuthUser> {
@@ -258,6 +315,7 @@ export async function unblockAccount(userId: number): Promise<void> {
 export async function logout(): Promise<void> {
   const sessionUser = await getSessionUser();
   if (!sessionUser) {
+    clearSessionCache();
     return;
   }
 
@@ -268,8 +326,10 @@ export async function logout(): Promise<void> {
       method: "POST",
       headers: { "X-XSRF-TOKEN": token },
     });
+    clearSessionCache();
   } catch (error) {
     if (error instanceof AuthError && error.status === 401) {
+      clearSessionCache();
       return;
     }
     throw error;
