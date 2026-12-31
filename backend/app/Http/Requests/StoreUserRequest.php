@@ -28,6 +28,13 @@ class StoreUserRequest extends FormRequest
                 'max:255',
                 Rule::unique('users', 'email'),
             ],
+            'phone' => [
+                'nullable',
+                'string',
+                'max:30',
+                'regex:/^[0-9]{6,30}$/',
+                Rule::unique('users', 'phone'),
+            ],
             'password' => [
                 'required',
                 'string',

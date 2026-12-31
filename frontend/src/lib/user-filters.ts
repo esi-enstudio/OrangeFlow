@@ -27,7 +27,8 @@ export function filterAdminUsers(
 
     return (
       user.name.toLocaleLowerCase().includes(search) ||
-      user.email.toLocaleLowerCase().includes(search)
+      user.email.toLocaleLowerCase().includes(search) ||
+      (user.phone?.toLocaleLowerCase().includes(search) ?? false)
     );
   });
 }

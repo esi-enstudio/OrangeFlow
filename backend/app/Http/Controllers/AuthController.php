@@ -27,7 +27,13 @@ class AuthController extends Controller
     public function login(LoginRequest $request, LoginOtpService $otp): JsonResponse
     {
         $credentials = $request->validated();
-        $user = User::where('email', $credentials['email'])->first();
+        $identifier = trim($credentials['email']);
+        $user = User::query()
+            ->where(function ($query) use ($identifier): void {
+                $query->where('email', $identifier)
+                    ->orWhere('phone', $identifier);
+            })
+            ->first();
         $validPassword = Hash::check(
             $credentials['password'],
             $user?->password ?? self::DUMMY_PASSWORD_HASH,
@@ -63,6 +69,7 @@ class AuthController extends Controller
             return response()->json([
                 'otp_required' => true,
                 'challenge_id' => $challengeId,
+                'email' => $user->email,
             ], 202);
         }
 

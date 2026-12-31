@@ -54,4 +54,9 @@ class House extends Tenant
             'longitude' => 'decimal:7',
         ];
     }
+
+    public function isActive(): bool
+    {
+        return (bool) $this->is_active;
+    }
 }

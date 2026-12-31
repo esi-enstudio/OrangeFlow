@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Exceptions\AccountDeactivatedException;
 use App\Exceptions\LoginOtpAccountBlockedException;
 use App\Http\Middleware\InitializeHouseTenancy;
 use App\Models\House;
@@ -247,6 +248,68 @@ class HouseTenancyTest extends TestCase
         $this->actingAs($member)
             ->putJson('/api/house/context', ['house_id' => $house->id])
             ->assertForbidden();
+    }
+
+    public function test_house_middleware_rejects_an_inactive_house_selected_in_session(): void
+    {
+        $house = $this->house(['name' => 'Deactivated House']);
+        $member = $this->userInHouse($house);
+
+        Route::middleware(['web', InitializeHouseTenancy::class])->get('/__test/inactive-house-context', function () {
+            return response()->json(['house_id' => tenant()->getTenantKey()]);
+        });
+
+        $house->forceFill(['is_active' => false])->save();
+
+        $this->actingAs($member)
+            ->withSession(['active_house_id' => $house->id])
+            ->getJson('/__test/inactive-house-context')
+            ->assertForbidden()
+            ->assertJson(['message' => 'Forbidden.']);
+
+        $this->assertFalse(tenancy()->initialized);
+    }
+
+    public function test_house_middleware_rejects_an_inactive_user(): void
+    {
+        $house = $this->house(['name' => 'Assigned House']);
+        $member = $this->userInHouse($house);
+
+        Route::middleware(['web', InitializeHouseTenancy::class])->get('/__test/inactive-user-house-context', function () {
+            return response()->json(['house_id' => tenant()->getTenantKey()]);
+        });
+
+        $member->forceFill(['is_active' => false])->save();
+
+        $this->actingAs($member)
+            ->withSession(['active_house_id' => $house->id])
+            ->getJson('/__test/inactive-user-house-context')
+            ->assertForbidden()
+            ->assertJson(['message' => AccountDeactivatedException::MESSAGE]);
+
+        $this->assertGuest('web');
+        $this->assertFalse(tenancy()->initialized);
+    }
+
+    public function test_inactive_house_scope_fails_closed_and_write_guards_block_changes(): void
+    {
+        Schema::create('house_scoped_records', function (Blueprint $table): void {
+            $table->id();
+            $table->string('house_id');
+            $table->string('name');
+            $table->timestamps();
+        });
+
+        $house = $this->house(['name' => 'Inactive Scope House']);
+        $house->run(fn () => HouseScopedRecord::create(['name' => 'Hidden record']));
+        $house->forceFill(['is_active' => false])->save();
+
+        $house->run(function (): void {
+            $this->assertSame(0, HouseScopedRecord::query()->count());
+
+            $this->expectException(AuthorizationException::class);
+            HouseScopedRecord::create(['name' => 'Blocked record']);
+        });
     }
 
     public function test_house_context_refuses_requests_without_a_stateful_session(): void

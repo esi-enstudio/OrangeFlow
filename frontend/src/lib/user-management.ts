@@ -9,6 +9,7 @@ export interface AdminUser {
   id: number;
   name: string;
   email: string;
+  phone: string | null;
   avatarUrl: string | null;
   isActive: boolean;
   houses: AdminUserHouse[];
@@ -18,6 +19,7 @@ export interface AdminUser {
 export interface CreateAdminUserInput {
   name: string;
   email: string;
+  phone?: string;
   password: string;
   password_confirmation: string;
 }
@@ -25,6 +27,7 @@ export interface CreateAdminUserInput {
 export interface UpdateAdminUserInput {
   name: string;
   email: string;
+  phone?: string;
   password?: string;
   password_confirmation?: string;
 }
@@ -55,6 +58,7 @@ function parseUser(value: unknown): AdminUser {
     typeof value.id !== "number" ||
     typeof value.name !== "string" ||
     typeof value.email !== "string" ||
+    (value.phone !== null && value.phone !== undefined && typeof value.phone !== "string") ||
     (value.avatar_url !== null && typeof value.avatar_url !== "string") ||
     typeof value.is_active !== "boolean" ||
     !Array.isArray(value.houses) ||
@@ -67,6 +71,7 @@ function parseUser(value: unknown): AdminUser {
     id: value.id,
     name: value.name,
     email: value.email,
+    phone: typeof value.phone === "string" ? value.phone : null,
     avatarUrl: value.avatar_url,
     isActive: value.is_active,
     houses: value.houses.map(parseHouse),
@@ -91,7 +96,7 @@ export async function createAdminUser(input: CreateAdminUserInput): Promise<Admi
       "Content-Type": "application/json",
       "X-XSRF-TOKEN": token,
     },
-    body: JSON.stringify(input),
+    body: JSON.stringify({ ...input, phone: input.phone?.trim() || null }),
   });
 
   if (!isRecord(body)) {
@@ -106,9 +111,10 @@ export async function updateAdminUser(
   input: UpdateAdminUserInput,
 ): Promise<AdminUser> {
   const token = await csrfToken();
-  const payload: Record<string, string> = {
+  const payload: Record<string, string | null> = {
     name: input.name,
     email: input.email,
+    phone: input.phone?.trim() || null,
   };
 
   if (input.password) {

@@ -65,7 +65,7 @@ Route::prefix('auth')->group(function () {
         ]);
     });
 
-    Route::middleware(['auth:sanctum', 'throttle:30,1,auth-logout'])->post('/logout', function (Request $request) {
+    Route::middleware(['auth:sanctum', EnsureUserIsActive::class, 'throttle:30,1,auth-logout'])->post('/logout', function (Request $request) {
         Auth::guard('web')->logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();

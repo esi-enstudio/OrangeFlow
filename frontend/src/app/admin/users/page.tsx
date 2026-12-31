@@ -65,6 +65,7 @@ import {
 const emptyUserForm: CreateUserFormValues = {
   name: "",
   email: "",
+  phone: "",
   password: "",
   password_confirmation: "",
 };
@@ -235,6 +236,7 @@ export default function AdminUsersPage() {
     form.reset({
       name: target.name,
       email: target.email,
+      phone: target.phone ?? "",
       password: "",
       password_confirmation: "",
     });
@@ -322,6 +324,7 @@ export default function AdminUsersPage() {
             form.reset({
               name: updated.name,
               email: updated.email,
+              phone: updated.phone ?? "",
               password: "",
               password_confirmation: "",
             });
@@ -356,6 +359,7 @@ export default function AdminUsersPage() {
           form.reset({
             name: created.name,
             email: created.email,
+            phone: created.phone ?? "",
             password: "",
             password_confirmation: "",
           });
@@ -381,6 +385,7 @@ export default function AdminUsersPage() {
         for (const field of [
           "name",
           "email",
+          "phone",
           "password",
           "password_confirmation",
         ] as const) {
@@ -662,6 +667,7 @@ export default function AdminUsersPage() {
                   id="new-user-name"
                   type="text"
                   autoComplete="off"
+                  placeholder="Enter full name"
                   maxLength={255}
                   invalid={Boolean(errors.name)}
                   aria-describedby={errors.name ? "new-user-name-error" : undefined}
@@ -677,6 +683,7 @@ export default function AdminUsersPage() {
                   type="email"
                   autoComplete="off"
                   spellCheck={false}
+                  placeholder="name@example.com"
                   maxLength={255}
                   invalid={Boolean(errors.email)}
                   aria-describedby={errors.email ? "new-user-email-error" : undefined}
@@ -686,12 +693,31 @@ export default function AdminUsersPage() {
                 <FieldError id="new-user-email-error" message={errors.email?.message} />
               </Label>
               <Label className="block">
+                Phone
+                <Input
+                  id="new-user-phone"
+                  type="number"
+                  autoComplete="off"
+                  inputMode="numeric"
+                  min={0}
+                  step={1}
+                  maxLength={30}
+                  placeholder="Enter phone number"
+                  invalid={Boolean(errors.phone)}
+                  aria-describedby={errors.phone ? "new-user-phone-error" : undefined}
+                  className="mt-1.5"
+                  {...form.register("phone")}
+                />
+                <FieldError id="new-user-phone-error" message={errors.phone?.message} />
+              </Label>
+              <Label className="block">
                 Password
                 <div className="relative mt-1.5">
                   <Input
                     id="new-user-password"
                     type={showPasswords ? "text" : "password"}
                     autoComplete="new-password"
+                    placeholder={editingUser ? "Enter new password (optional)" : "Enter temporary password"}
                     maxLength={255}
                     invalid={Boolean(errors.password)}
                     aria-describedby={
@@ -732,6 +758,7 @@ export default function AdminUsersPage() {
                   id="new-user-password-confirmation"
                   type={showPasswords ? "text" : "password"}
                   autoComplete="new-password"
+                  placeholder="Re-enter password"
                   maxLength={255}
                   invalid={Boolean(errors.password_confirmation)}
                   aria-describedby={
@@ -747,7 +774,7 @@ export default function AdminUsersPage() {
                   message={errors.password_confirmation?.message}
                 />
               </Label>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2 pt-2">
                 <Button
                   type="submit"
                   disabled={form.formState.isSubmitting || avatarBusy}
@@ -832,8 +859,8 @@ export default function AdminUsersPage() {
                         type="search"
                         value={userSearch}
                         onChange={(event) => setUserSearch(event.currentTarget.value)}
-                        placeholder="Search by name or email…"
-                        aria-label="Search users by name or email"
+                        placeholder="Search users by name, email or phone"
+                        aria-label="Search users by name, email or phone"
                         autoComplete="off"
                         spellCheck={false}
                         className="pl-9"
@@ -958,9 +985,16 @@ export default function AdminUsersPage() {
                                 {getInitials(listedUser.name)}
                               </span>
                             )}
-                            <span className="truncate font-medium text-zinc-900 dark:text-zinc-100">
-                              {listedUser.name}
-                            </span>
+                            <div className="min-w-0">
+                              <p className="truncate font-medium text-zinc-900 dark:text-zinc-100">
+                                {listedUser.name}
+                              </p>
+                              {listedUser.phone && (
+                                <p className="truncate text-[0.8462rem] text-zinc-500 dark:text-zinc-400">
+                                  {listedUser.phone}
+                                </p>
+                              )}
+                            </div>
                           </div>
                         </TableCell>
                         <TableCell>

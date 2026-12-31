@@ -1,5 +1,14 @@
 import { z } from "zod";
 
+const phoneSchema = z
+  .string()
+  .trim()
+  .max(30, "Phone number must be 30 characters or fewer.")
+  .refine(
+    (value) => value === "" || /^[0-9]{6,30}$/.test(value),
+    "Please enter a valid phone number using digits only.",
+  );
+
 export const createUserSchema = z
   .object({
     name: z.string().trim().min(1, "Please enter the user's name."),
@@ -8,6 +17,7 @@ export const createUserSchema = z
       .trim()
       .min(1, "Please enter an email address.")
       .email("Please enter a valid email address."),
+    phone: phoneSchema,
     password: z
       .string()
       .min(8, "Password must be at least 8 characters long.")
@@ -33,6 +43,7 @@ export const updateUserSchema = z
       .trim()
       .min(1, "Please enter an email address.")
       .email("Please enter a valid email address."),
+    phone: phoneSchema,
     password: z.string(),
     password_confirmation: z.string(),
   })

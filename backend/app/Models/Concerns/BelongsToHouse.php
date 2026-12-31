@@ -20,14 +20,12 @@ trait BelongsToHouse
         static::addGlobalScope(new HouseScope);
 
         static::creating(static function (Model $model): void {
-            if (! tenancy()->initialized) {
-                throw new AuthorizationException('An active House context is required to create this record.');
-            }
-
-            $houseId = tenant()->getTenantKey();
+            $houseId = static::activeHouseIdOrFail(
+                'An active House context is required to create this record.',
+            );
             $recordHouseId = $model->getAttribute('house_id');
 
-            if ($recordHouseId !== null && (string) $recordHouseId !== (string) $houseId) {
+            if ($recordHouseId !== null && (string) $recordHouseId !== $houseId) {
                 throw new AuthorizationException('Cannot create a record for another House.');
             }
 
@@ -35,11 +33,9 @@ trait BelongsToHouse
         });
 
         static::updating(static function (Model $model): void {
-            if (! tenancy()->initialized) {
-                throw new AuthorizationException('An active House context is required to update this record.');
-            }
-
-            $houseId = (string) tenant()->getTenantKey();
+            $houseId = static::activeHouseIdOrFail(
+                'An active House context is required to update this record.',
+            );
             $originalHouseId = (string) $model->getRawOriginal('house_id');
 
             if ($originalHouseId !== $houseId || $model->isDirty('house_id')) {
@@ -48,13 +44,28 @@ trait BelongsToHouse
         });
 
         static::deleting(static function (Model $model): void {
-            if (! tenancy()->initialized) {
-                throw new AuthorizationException('An active House context is required to delete this record.');
-            }
+            $houseId = static::activeHouseIdOrFail(
+                'An active House context is required to delete this record.',
+            );
 
-            if ((string) $model->getRawOriginal('house_id') !== (string) tenant()->getTenantKey()) {
+            if ((string) $model->getRawOriginal('house_id') !== $houseId) {
                 throw new AuthorizationException('Cannot delete a record outside its House.');
             }
         });
+    }
+
+    protected static function activeHouseIdOrFail(string $message): string
+    {
+        if (! tenancy()->initialized) {
+            throw new AuthorizationException($message);
+        }
+
+        $house = tenant();
+
+        if (! $house instanceof House || ! $house->isActive()) {
+            throw new AuthorizationException($message);
+        }
+
+        return (string) $house->getTenantKey();
     }
 }

@@ -6,8 +6,17 @@ const emailSchema = z
   .min(1, "Please enter your email address.")
   .email("Please enter a valid email address.");
 
+const loginIdentifierSchema = z
+  .string()
+  .trim()
+  .min(1, "Please enter your email or phone number.")
+  .refine(
+    (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) || /^[0-9]{6,30}$/.test(value),
+    "Enter a valid email address or phone number.",
+  );
+
 export const loginSchema = z.object({
-  email: emailSchema,
+  email: loginIdentifierSchema,
   password: z.string().min(1, "Please enter your password."),
   remember: z.boolean(),
 });

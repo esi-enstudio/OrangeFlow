@@ -67,6 +67,20 @@ class UserStatusTest extends TestCase
         $this->assertGuest('web');
     }
 
+    public function test_deactivated_user_is_blocked_from_every_protected_api_group(): void
+    {
+        $member = $this->member(['is_active' => false]);
+
+        foreach (['/api/profile', '/api/admin/users', '/api/house/context'] as $endpoint) {
+            $this->actingAs($member, 'web')
+                ->getJson($endpoint)
+                ->assertForbidden()
+                ->assertJsonPath('message', AccountDeactivatedException::MESSAGE);
+
+            $this->assertGuest('web');
+        }
+    }
+
     public function test_deactivated_user_cannot_verify_a_pending_otp(): void
     {
         $member = $this->member();

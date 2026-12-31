@@ -157,6 +157,57 @@ class SuperAdminAuthTest extends TestCase
         $this->assertGuest('web');
     }
 
+    public function test_user_can_sign_in_with_phone_number(): void
+    {
+        $member = User::factory()->create([
+            'email' => 'phone-login@example.test',
+            'phone' => '01712345678',
+            'password' => 'Correct-Horse-Battery-2',
+            'login_otp_enabled' => false,
+        ]);
+        $this->get('/sanctum/csrf-cookie')->assertNoContent();
+
+        $this->postJson('/api/auth/login', [
+            'email' => '01712345678',
+            'password' => 'Correct-Horse-Battery-2',
+        ])
+            ->assertOk()
+            ->assertJsonPath('user.email', 'phone-login@example.test');
+
+        $this->assertAuthenticatedAs($member);
+    }
+
+    public function test_phone_login_with_otp_returns_the_email_destination(): void
+    {
+        User::factory()->create([
+            'email' => 'phone-otp@example.test',
+            'phone' => '01812345678',
+            'password' => 'Correct-Horse-Battery-2',
+        ]);
+        Mail::fake();
+        $this->get('/sanctum/csrf-cookie')->assertNoContent();
+
+        $this->postJson('/api/auth/login', [
+            'email' => '01812345678',
+            'password' => 'Correct-Horse-Battery-2',
+        ])
+            ->assertAccepted()
+            ->assertJsonPath('otp_required', true)
+            ->assertJsonPath('email', 'phone-otp@example.test');
+
+        $this->assertNotNull(Mail::queued(LoginOtpMail::class)->first());
+    }
+
+    public function test_login_rejects_an_identifier_that_is_neither_email_nor_phone(): void
+    {
+        $this->postJson('/api/auth/login', [
+            'email' => 'not-an-email-or-phone',
+            'password' => 'Correct-Horse-Battery-2',
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['email']);
+    }
+
     public function test_login_is_limited_to_three_attempts_per_minute(): void
     {
         for ($attempt = 0; $attempt < 3; $attempt++) {

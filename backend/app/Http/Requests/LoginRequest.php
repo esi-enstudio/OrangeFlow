@@ -23,7 +23,26 @@ class LoginRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'email' => ['required', 'email', 'max:255'],
+            'email' => [
+                'required',
+                'string',
+                'max:255',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if (! is_string($value)) {
+                        $fail('Enter a valid email address or phone number.');
+
+                        return;
+                    }
+
+                    $identifier = trim($value);
+                    $isEmail = filter_var($identifier, FILTER_VALIDATE_EMAIL) !== false;
+                    $isPhone = preg_match('/^[0-9]{6,30}$/', $identifier) === 1;
+
+                    if (! $isEmail && ! $isPhone) {
+                        $fail('Enter a valid email address or phone number.');
+                    }
+                },
+            ],
             'password' => ['required', 'string', 'max:255'],
             'remember' => ['sometimes', 'boolean'],
         ];

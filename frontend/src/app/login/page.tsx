@@ -117,7 +117,7 @@ export default function LoginPage() {
     try {
       const result = await login(email, password, remember);
       if (result.otpRequired) {
-        setPendingEmail(email);
+        setPendingEmail(result.email ?? email);
         setOtpDigits(Array.from({ length: 6 }, () => ""));
         setResendCountdown(60);
         setResendCooldownVersion((version) => version + 1);
@@ -382,15 +382,16 @@ export default function LoginPage() {
             <form onSubmit={handleSubmit} noValidate className="mt-7 space-y-4">
               <div>
                 <Label htmlFor="email">
-                  Email address
+                  Email or phone number
                 </Label>
                 <div className="relative">
                   <MailIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400 dark:text-zinc-500" />
                   <Input
                     id="email"
-                    type="email"
-                    autoComplete="email"
-                    placeholder="you@company.com"
+                    type="text"
+                    autoComplete="username"
+                    spellCheck={false}
+                    placeholder="you@company.com or 01712345678"
                     invalid={Boolean(errors.email)}
                     aria-describedby={errors.email ? "login-email-error" : undefined}
                     className="py-2.5 pl-9 pr-3"

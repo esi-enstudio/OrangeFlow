@@ -44,6 +44,7 @@ class AdminUserController extends Controller
         $user = User::create([
             'name' => $validated['name'],
             'email' => $validated['email'],
+            'phone' => $validated['phone'] ?? null,
             'password' => $validated['password'],
         ]);
         $user->load('teams');
@@ -62,6 +63,10 @@ class AdminUserController extends Controller
 
         if (array_key_exists('email', $validated)) {
             $account->email = $validated['email'];
+        }
+
+        if (array_key_exists('phone', $validated)) {
+            $account->phone = $validated['phone'];
         }
 
         $emailChanged = $account->isDirty('email');
@@ -141,6 +146,7 @@ class AdminUserController extends Controller
      *     id: int|string,
      *     name: string,
      *     email: string,
+     *     phone: string|null,
      *     avatar_url: string|null,
      *     is_active: bool,
      *     houses: list<array{id: string, name: string}>,
@@ -153,6 +159,7 @@ class AdminUserController extends Controller
             'id' => $user->getKey(),
             'name' => $user->name,
             'email' => $user->email,
+            'phone' => $user->phone,
             'avatar_url' => $user->avatarUrl(),
             'is_active' => $user->isActive(),
             'houses' => $user->teams

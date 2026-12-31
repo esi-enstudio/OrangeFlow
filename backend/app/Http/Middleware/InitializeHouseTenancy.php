@@ -2,10 +2,13 @@
 
 namespace App\Http\Middleware;
 
+use App\Exceptions\AccountDeactivatedException;
 use App\Models\House;
+use App\Models\User;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
 
 class InitializeHouseTenancy
@@ -17,6 +20,16 @@ class InitializeHouseTenancy
         }
 
         $user = $request->user();
+
+        if ($user instanceof User && ! $user->isActive()) {
+            Auth::guard('web')->logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            return response()->json([
+                'message' => AccountDeactivatedException::MESSAGE,
+            ], 403);
+        }
 
         if ($user === null || $user->isSuperAdmin()) {
             return response()->json(['message' => 'Forbidden.'], 403);
@@ -43,7 +56,7 @@ class InitializeHouseTenancy
             $request->session()->put('active_house_id', $house->getKey());
         }
 
-        if ($house === null) {
+        if ($house === null || ! $house->isActive()) {
             return new JsonResponse(
                 ['message' => 'Select an active House before accessing House data.'],
                 $activeHouseId === null ? 409 : 403,

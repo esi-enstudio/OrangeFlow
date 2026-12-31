@@ -69,6 +69,90 @@ class AdminUserManagementTest extends TestCase
         $this->assertTrue(Hash::check('correct-horse-battery-staple-42', $user->password));
     }
 
+    public function test_super_admin_can_set_and_clear_a_user_phone_number(): void
+    {
+        $superAdmin = $this->superAdmin();
+
+        $this->actingAs($superAdmin)
+            ->postJson('/api/admin/users', [
+                'name' => 'Phone User',
+                'email' => 'phone-user@example.test',
+                'phone' => '01712345678',
+                'password' => 'correct-horse-battery-staple-42',
+                'password_confirmation' => 'correct-horse-battery-staple-42',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('user.phone', '01712345678');
+
+        $user = User::withoutGlobalScopes()
+            ->where('email', 'phone-user@example.test')
+            ->firstOrFail();
+
+        $this->assertSame('01712345678', $user->phone);
+
+        $this->getJson('/api/admin/users')
+            ->assertOk()
+            ->assertJsonPath('users.0.phone', '01712345678');
+
+        $this->patchJson("/api/admin/users/{$user->id}", [
+            'phone' => '01812000000',
+        ])
+            ->assertOk()
+            ->assertJsonPath('user.phone', '01812000000');
+
+        $this->assertSame('01812000000', $user->fresh()->phone);
+
+        $this->patchJson("/api/admin/users/{$user->id}", [
+            'phone' => null,
+        ])
+            ->assertOk()
+            ->assertJsonPath('user.phone', null);
+
+        $this->assertNull($user->fresh()->phone);
+    }
+
+    public function test_user_phone_number_is_validated_and_unique(): void
+    {
+        $member = User::factory()->create(['legacy_role' => 'member']);
+        User::factory()->create([
+            'legacy_role' => 'member',
+            'phone' => '01712345678',
+        ]);
+        $this->actingAs($this->superAdmin());
+
+        $this->postJson('/api/admin/users', [
+            'name' => 'Invalid Phone',
+            'email' => 'invalid-phone@example.test',
+            'phone' => 'call-me-maybe',
+            'password' => 'correct-horse-battery-staple-42',
+            'password_confirmation' => 'correct-horse-battery-staple-42',
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['phone']);
+
+        $this->postJson('/api/admin/users', [
+            'name' => 'Duplicate Phone',
+            'email' => 'duplicate-phone@example.test',
+            'phone' => '01712345678',
+            'password' => 'correct-horse-battery-staple-42',
+            'password_confirmation' => 'correct-horse-battery-staple-42',
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['phone']);
+
+        $this->patchJson("/api/admin/users/{$member->id}", [
+            'phone' => '123',
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['phone']);
+
+        $this->patchJson("/api/admin/users/{$member->id}", [
+            'phone' => '01712345678',
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['phone']);
+    }
+
     public function test_super_admin_can_create_a_user_with_an_eight_character_password(): void
     {
         $this->actingAs($this->superAdmin())

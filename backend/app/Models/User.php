@@ -15,7 +15,7 @@ use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Traits\HasRoles;
 
-#[Fillable(['name', 'email', 'password'])]
+#[Fillable(['name', 'email', 'phone', 'password'])]
 #[Hidden(['password', 'remember_token', 'avatar_path', 'otp_failed_attempts', 'otp_blocked_at'])]
 #[ScopedBy([UserHouseScope::class])]
 class User extends Authenticatable

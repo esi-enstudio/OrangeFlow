@@ -17,7 +17,7 @@ export interface OtpBlockedAccount {
 
 export type LoginResult =
   | { otpRequired: false; user: AuthUser }
-  | { otpRequired: true; challengeId: string };
+  | { otpRequired: true; challengeId: string; email: string | null };
 
 const SESSION_CACHE_TTL_MS = 60_000;
 
@@ -166,7 +166,11 @@ function parseLoginResult(body: unknown): LoginResult {
       throw new Error("The authentication service returned an invalid OTP challenge.");
     }
 
-    return { otpRequired: true, challengeId: body.challenge_id };
+    return {
+      otpRequired: true,
+      challengeId: body.challenge_id,
+      email: typeof body.email === "string" ? body.email : null,
+    };
   }
 
   return { otpRequired: false, user: parseUser(body) };
@@ -188,7 +192,7 @@ export async function csrfToken(): Promise<string> {
 }
 
 export async function login(
-  email: string,
+  identifier: string,
   password: string,
   remember: boolean,
 ): Promise<LoginResult> {
@@ -199,7 +203,7 @@ export async function login(
       "Content-Type": "application/json",
       "X-XSRF-TOKEN": token,
     },
-    body: JSON.stringify({ email, password, remember }),
+    body: JSON.stringify({ email: identifier.trim(), password, remember }),
   });
 
   const result = parseLoginResult(body);
