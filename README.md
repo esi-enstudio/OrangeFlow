@@ -11,7 +11,7 @@ Full-stack project with a Laravel API and a Next.js frontend.
 
 ## Architecture
 
-- **Backend, PostgreSQL, Redis and Nginx** run in Docker (`docker-compose.yml`).
+- **Backend, queue worker, PostgreSQL, Redis and Nginx** run in Docker (`docker-compose.yml`).
 - **Frontend** does **not** run in Docker. It runs on the host with `npm run dev`.
 
 ## Ports
@@ -57,7 +57,7 @@ Run these from the project root.
 | Stop | `docker compose stop` |
 | Restart | `docker compose restart` |
 | Status | `docker compose ps` |
-| Logs | `docker compose logs -f` (or `docker compose logs -f app`, `nginx`, `postgres`, `redis`) |
+| Logs | `docker compose logs -f` (or `docker compose logs -f app`, `queue`, `nginx`, `postgres`, `redis`) |
 | Rebuild after Dockerfile or compose change | `docker compose up -d --build` |
 | Down (keeps data volume) | `docker compose down` |
 | Down and delete data volumes | `docker compose down -v` |

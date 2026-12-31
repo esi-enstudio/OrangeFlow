@@ -3,6 +3,7 @@
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\OtpBlockedAccountController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\ProjectLogoController;
 use App\Http\Middleware\EnsureOtpAccountNotBlocked;
 use App\Http\Middleware\EnsureSuperAdmin;
 use Illuminate\Http\Request;
@@ -15,6 +16,8 @@ Route::get('/health', function () {
         'service' => 'orangeflow-api',
     ]);
 });
+
+Route::get('/branding', [ProjectLogoController::class, 'show']);
 
 Route::prefix('auth')->group(function () {
     Route::get('/session', function (Request $request) {
@@ -71,4 +74,5 @@ Route::middleware([
 ])->prefix('admin')->group(function () {
     Route::get('/blocked-users', [OtpBlockedAccountController::class, 'index']);
     Route::post('/users/{user}/unblock', [OtpBlockedAccountController::class, 'unblock']);
+    Route::post('/project-logo', [ProjectLogoController::class, 'store']);
 });

@@ -22,7 +22,7 @@ class LoginOtpApiTest extends TestCase
         $this->withHeader('Origin', 'http://localhost:3000');
     }
 
-    public function test_enabled_admin_login_sends_otp_without_authenticating(): void
+    public function test_enabled_admin_login_queues_otp_without_authenticating(): void
     {
         $admin = $this->admin();
         Mail::fake();
@@ -39,7 +39,7 @@ class LoginOtpApiTest extends TestCase
             ->assertJsonMissingPath('code');
 
         $this->assertGuest('web');
-        Mail::assertSent(LoginOtpMail::class, fn (LoginOtpMail $mail): bool => preg_match('/^\d{6}$/', $mail->code) === 1);
+        Mail::assertQueued(LoginOtpMail::class, fn (LoginOtpMail $mail): bool => preg_match('/^\d{6}$/', $mail->code) === 1);
     }
 
     public function test_member_login_requires_and_accepts_email_otp(): void
@@ -62,7 +62,7 @@ class LoginOtpApiTest extends TestCase
 
         $this->postJson('/api/auth/login/verify', [
             'challenge_id' => $loginResponse->json('challenge_id'),
-            'code' => $this->latestSentCode(),
+            'code' => $this->latestQueuedCode(),
         ])
             ->assertOk()
             ->assertJsonPath('user.id', $member->id)
@@ -130,7 +130,7 @@ class LoginOtpApiTest extends TestCase
             'email' => $member->email,
             'password' => 'Correct-Horse-Battery-2',
         ])->assertAccepted()->json('challenge_id');
-        $code = $this->latestSentCode();
+        $code = $this->latestQueuedCode();
 
         foreach ([1, 2] as $_) {
             $this->postJson('/api/auth/login/verify', [
@@ -214,10 +214,10 @@ class LoginOtpApiTest extends TestCase
         $this->assertGuest('web');
     }
 
-    public function test_expired_code_is_rejected(): void
+    public function test_code_expires_after_one_minute(): void
     {
         [, $challengeId, $code] = $this->startOtpChallenge();
-        $this->travel(6)->minutes();
+        $this->travel(60)->seconds();
 
         $this->postJson('/api/auth/login/verify', [
             'challenge_id' => $challengeId,
@@ -273,7 +273,7 @@ class LoginOtpApiTest extends TestCase
         $this->postJson('/api/auth/login/resend', [
             'challenge_id' => $challengeId,
         ])->assertOk();
-        $resentCode = $this->latestSentCode();
+        $resentCode = $this->latestQueuedCode();
         $wrongCode = $this->wrongCode($resentCode);
 
         for ($attempt = 0; $attempt < 4; $attempt++) {
@@ -290,7 +290,37 @@ class LoginOtpApiTest extends TestCase
         $this->assertGuest('web');
     }
 
-    public function test_resend_does_not_extend_original_expiry(): void
+    public function test_resend_is_rejected_before_sixty_second_cooldown_expires(): void
+    {
+        [, $challengeId] = $this->startOtpChallenge();
+        $this->travel(59)->seconds();
+
+        $this->postJson('/api/auth/login/resend', [
+            'challenge_id' => $challengeId,
+        ])->assertUnprocessable();
+
+        Mail::assertQueued(LoginOtpMail::class, 1);
+    }
+
+    public function test_resent_code_expires_after_one_minute(): void
+    {
+        [, $challengeId] = $this->startOtpChallenge();
+        $this->travel(61)->seconds();
+
+        $this->postJson('/api/auth/login/resend', [
+            'challenge_id' => $challengeId,
+        ])->assertOk();
+        $resentCode = $this->latestQueuedCode();
+        $this->travel(60)->seconds();
+
+        $this->postJson('/api/auth/login/verify', [
+            'challenge_id' => $challengeId,
+            'code' => $resentCode,
+        ])->assertUnprocessable();
+        $this->assertGuest('web');
+    }
+
+    public function test_resend_does_not_extend_the_challenge_expiry(): void
     {
         $this->freezeTime();
         $expiresAt = now()->addMinutes(5);
@@ -300,7 +330,7 @@ class LoginOtpApiTest extends TestCase
         $this->postJson('/api/auth/login/resend', [
             'challenge_id' => $challengeId,
         ])->assertOk();
-        $newCode = $this->latestSentCode();
+        $newCode = $this->latestQueuedCode();
         $this->travelTo($expiresAt->copy()->addSecond());
 
         $this->postJson('/api/auth/login/verify', [
@@ -387,7 +417,7 @@ class LoginOtpApiTest extends TestCase
             ->assertAccepted()
             ->assertJsonPath('otp_required', true);
 
-        return [$admin, $response->json('challenge_id'), $this->latestSentCode()];
+        return [$admin, $response->json('challenge_id'), $this->latestQueuedCode()];
     }
 
     private function startCsrfSession(): void
@@ -395,9 +425,9 @@ class LoginOtpApiTest extends TestCase
         $this->get('/sanctum/csrf-cookie')->assertNoContent();
     }
 
-    private function latestSentCode(): string
+    private function latestQueuedCode(): string
     {
-        $mail = Mail::sent(LoginOtpMail::class)->last();
+        $mail = Mail::queued(LoginOtpMail::class)->last();
 
         $this->assertNotNull($mail);
 

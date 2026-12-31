@@ -37,7 +37,7 @@ class LoginOtpSettingTest extends TestCase
             'password' => 'Correct-Horse-Battery-2',
         ])->assertAccepted();
 
-        $mail = Mail::sent(LoginOtpMail::class)->first();
+        $mail = Mail::queued(LoginOtpMail::class)->first();
         $this->assertNotNull($mail);
         $this->actingAs($admin);
 
@@ -79,7 +79,7 @@ class LoginOtpSettingTest extends TestCase
             ->assertJsonPath('user.id', $admin->id);
 
         $this->assertAuthenticatedAs($admin);
-        $this->assertCount(0, Mail::sent(LoginOtpMail::class));
+        Mail::assertQueuedCount(0);
     }
 
     private function admin(): User

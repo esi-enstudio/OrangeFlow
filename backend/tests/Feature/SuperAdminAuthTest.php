@@ -145,7 +145,7 @@ class SuperAdminAuthTest extends TestCase
             ->assertJsonPath('otp_required', true);
 
         $this->assertGuest('web');
-        $mail = Mail::sent(LoginOtpMail::class)->first();
+        $mail = Mail::queued(LoginOtpMail::class)->first();
         $this->assertNotNull($mail);
 
         $this->postJson('/api/auth/login/verify', [

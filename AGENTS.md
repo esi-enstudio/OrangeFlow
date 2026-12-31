@@ -13,7 +13,7 @@ OrangeFlow is a full-stack web application:
 
 ## Architecture (important)
 
-- **Backend runs in Docker** via `docker-compose.yml`: `app` (PHP-FPM), `nginx`, `postgres`, `redis`.
+- **Backend runs in Docker** via `docker-compose.yml`: `app` (PHP-FPM), `queue` (Redis worker), `nginx`, `postgres`, `redis`.
 - **Frontend does NOT run in Docker.** It runs on the host with `npm run dev` on port 3000.
 - API is served through Nginx on **http://localhost:8002**. Port 8000 is busy on the host, so do not use it.
 - Frontend reads the API URL from `NEXT_PUBLIC_API_URL` in `frontend/.env.local` (`http://localhost:8002`).
@@ -47,12 +47,12 @@ Run Docker commands from the project root.
 ### Backend (Docker)
 
 ```bash
-docker compose up -d            # start app, nginx, postgres, redis
+docker compose up -d            # start app, queue, nginx, postgres, redis
 docker compose stop             # stop (keeps data)
 docker compose restart          # restart running containers
 docker compose up -d --build    # rebuild after Dockerfile or compose change
 docker compose ps               # status
-docker compose logs -f app      # logs (also: nginx, postgres, redis)
+docker compose logs -f app      # logs (also: queue, nginx, postgres, redis)
 docker compose exec app php artisan migrate
 docker compose exec app php artisan optimize:clear
 docker compose down             # remove containers (keeps volumes)

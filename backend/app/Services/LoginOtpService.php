@@ -16,6 +16,8 @@ class LoginOtpService
 {
     private const int CHALLENGE_MINUTES = 5;
 
+    private const int CODE_EXPIRY_SECONDS = 60;
+
     private const int MAX_ATTEMPTS = 5;
 
     private const int RESEND_COOLDOWN_SECONDS = 60;
@@ -38,6 +40,7 @@ class LoginOtpService
             $challengeId = Str::random(64);
             $code = $this->generateCode();
             $expiresAt = now()->addMinutes(self::CHALLENGE_MINUTES);
+            $codeExpiresAt = now()->addSeconds(self::CODE_EXPIRY_SECONDS);
             $state = [
                 'user_id' => $user->getKey(),
                 'code_hash' => Hash::make($code),
@@ -45,6 +48,7 @@ class LoginOtpService
                 'attempts' => 0,
                 'resends' => [],
                 'last_sent_at' => now()->getTimestamp(),
+                'code_expires_at' => $codeExpiresAt->getTimestamp(),
                 'expires_at' => $expiresAt->getTimestamp(),
             ];
 
@@ -149,7 +153,7 @@ class LoginOtpService
         }
 
         Cache::lock($this->userLockKey($user), 10)->block(3, function () use ($user, $challengeId): void {
-            $state = $this->validChallenge($user, $challengeId);
+            $state = $this->validChallenge($user, $challengeId, requireUnexpiredCode: false);
             $now = now();
 
             if ($state['last_sent_at'] > $now->getTimestamp() - self::RESEND_COOLDOWN_SECONDS) {
@@ -185,6 +189,10 @@ class LoginOtpService
             $state['code_hash'] = Hash::make($code);
             $state['last_sent_at'] = $now->getTimestamp();
             $state['resends'] = [...$recentResends, $now->getTimestamp()];
+            $state['code_expires_at'] = min(
+                $now->getTimestamp() + self::CODE_EXPIRY_SECONDS,
+                (int) $state['expires_at'],
+            );
 
             $this->storeChallenge(
                 $user,
@@ -229,10 +237,13 @@ class LoginOtpService
     }
 
     /**
-     * @return array{user_id: int, code_hash: string, remember: bool, attempts: int, resends: array<int, int>, last_sent_at: int, expires_at: int}
+     * @return array{user_id: int, code_hash: string, remember: bool, attempts: int, resends: array<int, int>, last_sent_at: int, code_expires_at: int, expires_at: int}
      */
-    private function validChallenge(User $user, string $challengeId): array
-    {
+    private function validChallenge(
+        User $user,
+        string $challengeId,
+        bool $requireUnexpiredCode = true,
+    ): array {
         if ($user->isOtpBlocked()) {
             $this->forgetChallenge($user, $challengeId);
             throw new LoginOtpAccountBlockedException;
@@ -242,12 +253,16 @@ class LoginOtpService
 
         if (
             ! is_array($state)
-            || ! isset($state['user_id'], $state['code_hash'], $state['remember'], $state['attempts'], $state['resends'], $state['last_sent_at'], $state['expires_at'])
+            || ! isset($state['user_id'], $state['code_hash'], $state['remember'], $state['attempts'], $state['resends'], $state['last_sent_at'], $state['code_expires_at'], $state['expires_at'])
             || (int) $state['user_id'] !== $user->getKey()
             || Cache::get($this->activeChallengeKey($user)) !== $challengeId
             || (int) $state['expires_at'] <= now()->getTimestamp()
         ) {
             $this->forgetChallenge($user, $challengeId);
+            $this->invalidChallenge();
+        }
+
+        if ($requireUnexpiredCode && (int) $state['code_expires_at'] <= now()->getTimestamp()) {
             $this->invalidChallenge();
         }
 

@@ -195,7 +195,7 @@ class ProfileTest extends TestCase
             'email' => 'admin@example.test',
             'password' => 'Correct-Horse-Battery-2',
         ])->assertAccepted();
-        $mail = Mail::sent(LoginOtpMail::class)->first();
+        $mail = Mail::queued(LoginOtpMail::class)->first();
         $this->assertNotNull($mail);
 
         $this->postJson('/api/auth/login/verify', [

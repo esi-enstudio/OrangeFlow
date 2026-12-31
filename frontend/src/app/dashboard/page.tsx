@@ -17,6 +17,7 @@ import {
   WorkspaceLayout,
   type WorkspaceSection,
 } from "@/components/workspace-layout";
+import { SessionCheckingScreen } from "@/components/session-checking-screen";
 
 const stats = [
   {
@@ -147,11 +148,7 @@ export default function DashboardPage() {
   }, [router]);
 
   if (authState === "checking") {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-[#f6f7f9] text-[1rem] text-zinc-500 dark:bg-zinc-950 dark:text-zinc-400">
-        Checking your session...
-      </main>
-    );
+    return <SessionCheckingScreen />;
   }
 
   if (authState !== "ready" || !user) {

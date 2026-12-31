@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
-import Script from "next/script";
 import { PageTitle } from "@/components/page-title";
+import { ProjectBrandingProvider } from "@/components/project-branding-provider";
 import { fontPreferenceInitScript } from "@/lib/font-preference";
 import { themeInitScript } from "@/lib/theme";
 import "./globals.css";
@@ -27,12 +27,19 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
+      <head>
+        <script
+          id="appearance-init"
+          dangerouslySetInnerHTML={{
+            __html: `${themeInitScript}\n${fontPreferenceInitScript}`,
+          }}
+        />
+      </head>
       <body className="min-h-full flex flex-col">
-        <Script id="appearance-init" strategy="beforeInteractive">
-          {`${themeInitScript}\n${fontPreferenceInitScript}`}
-        </Script>
-        <PageTitle />
-        {children}
+        <ProjectBrandingProvider>
+          <PageTitle />
+          {children}
+        </ProjectBrandingProvider>
       </body>
     </html>
   );

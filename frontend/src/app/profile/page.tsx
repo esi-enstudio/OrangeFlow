@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -409,15 +410,21 @@ export default function ProfilePage() {
         <Card className="mt-6 p-5 sm:p-6">
           <div className="flex flex-wrap items-center gap-4">
             {avatarPreview ? (
-              <img
+              <Image
                 src={avatarPreview}
                 alt="Profile photo preview"
+                width={64}
+                height={64}
+                unoptimized
                 className="h-16 w-16 shrink-0 rounded-full object-cover ring-2 ring-orange-500/60"
               />
             ) : profile.avatarUrl ? (
-              <img
+              <Image
                 src={profile.avatarUrl}
                 alt={`${profile.name} profile photo`}
+                width={64}
+                height={64}
+                unoptimized
                 className="h-16 w-16 shrink-0 rounded-full object-cover"
               />
             ) : (

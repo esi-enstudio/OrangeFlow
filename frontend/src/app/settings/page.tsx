@@ -1,9 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { FontPreferencePicker } from "@/components/font-preference-picker";
 import { Logo } from "@/components/logo";
+import { useProjectBranding } from "@/components/project-branding-provider";
+import { SessionCheckingScreen } from "@/components/session-checking-screen";
 import { Button, Card } from "@/components/ui";
 import { WorkspaceLayout } from "@/components/workspace-layout";
 import {
@@ -15,9 +18,12 @@ import {
   unblockAccount,
   updateLoginOtpSetting,
 } from "@/lib/auth";
+import { isProjectLogoSizeAllowed } from "@/lib/project-branding-data";
+import { uploadProjectLogo } from "@/lib/project-branding";
 
 export default function SettingsPage() {
   const router = useRouter();
+  const { logoUrl, loadError: brandingLoadError, setLogoUrl } = useProjectBranding();
   const [authState, setAuthState] = useState<"checking" | "ready" | "error">("checking");
   const [authError, setAuthError] = useState("");
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -26,6 +32,17 @@ export default function SettingsPage() {
   const [blockedAccounts, setBlockedAccounts] = useState<OtpBlockedAccount[] | null>(null);
   const [blockedAccountsError, setBlockedAccountsError] = useState("");
   const [unblockingId, setUnblockingId] = useState<number | null>(null);
+  const [selectedLogo, setSelectedLogo] = useState<File | null>(null);
+  const [logoPreviewUrl, setLogoPreviewUrl] = useState<string | null>(null);
+  const [logoSaving, setLogoSaving] = useState(false);
+  const [logoError, setLogoError] = useState("");
+  const logoInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    return () => {
+      if (logoPreviewUrl) URL.revokeObjectURL(logoPreviewUrl);
+    };
+  }, [logoPreviewUrl]);
 
   useEffect(() => {
     let active = true;
@@ -121,20 +138,54 @@ export default function SettingsPage() {
     }
   };
 
+  const handleLogoSelection = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+
+    if (!file) return;
+
+    setLogoError("");
+    if (!isProjectLogoSizeAllowed(file.size)) {
+      setSelectedLogo(null);
+      setLogoPreviewUrl(null);
+      setLogoError("The project logo must be 500 KB or smaller.");
+      return;
+    }
+
+    setSelectedLogo(file);
+    setLogoPreviewUrl(URL.createObjectURL(file));
+  };
+
+  const handleLogoUpload = async () => {
+    if (!selectedLogo || logoSaving) return;
+
+    setLogoError("");
+    setLogoSaving(true);
+    try {
+      const branding = await uploadProjectLogo(selectedLogo);
+      setLogoUrl(branding.logoUrl);
+      setSelectedLogo(null);
+    } catch (error) {
+      setLogoError(
+        error instanceof Error ? error.message : "Unable to upload the project logo.",
+      );
+    } finally {
+      setLogoSaving(false);
+    }
+  };
+
+  if (authState === "checking") {
+    return <SessionCheckingScreen />;
+  }
+
   if (authState !== "ready" || !user) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#f6f7f9] px-4 dark:bg-zinc-950">
         <Card className="w-full max-w-[420px] p-6 text-center">
           <Logo />
-          {authState === "checking" ? (
-            <p className="mt-5 text-[1rem] text-zinc-500 dark:text-zinc-400">
-              Checking your session...
-            </p>
-          ) : (
-            <p role="alert" className="mt-5 text-[1rem] text-red-600 dark:text-red-400">
-              {authError}
-            </p>
-          )}
+          <p role="alert" className="mt-5 text-[1rem] text-red-600 dark:text-red-400">
+            {authError}
+          </p>
           {authState === "error" && (
             <Button
               variant="secondary"
@@ -166,6 +217,93 @@ export default function SettingsPage() {
           </p>
         </div>
       </div>
+
+      {user.role === "super_admin" && (
+        <Card className="mb-4 min-w-0 overflow-hidden">
+          <div className="border-b border-zinc-100 px-5 py-3.5 dark:border-zinc-800">
+            <h2 className="text-[1.0769rem] font-semibold text-zinc-900 dark:text-zinc-100">
+              Project logo
+            </h2>
+            <p className="text-[0.8462rem] text-zinc-500 dark:text-zinc-400">
+              Set the logo shown across the workspace.
+            </p>
+          </div>
+          <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center">
+            <div
+              aria-label="Project logo preview"
+              className="flex h-[76px] w-[76px] shrink-0 items-center justify-center overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900"
+            >
+              {logoPreviewUrl ?? logoUrl ? (
+                <Image
+                  src={logoPreviewUrl ?? logoUrl ?? ""}
+                  alt="Project logo preview"
+                  width={150}
+                  height={150}
+                  unoptimized
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-orange-600 text-[0.9231rem] font-semibold text-white shadow-sm">
+                  OF
+                </span>
+              )}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-[1rem] font-semibold text-zinc-800 dark:text-zinc-200">
+                Workspace branding
+              </p>
+              <p className="mt-1 text-[0.9231rem] text-zinc-500 dark:text-zinc-400">
+                JPEG, PNG, or WebP. Maximum 500 KB; images are center-cropped to 150 × 150.
+              </p>
+              <input
+                ref={logoInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                aria-label="Choose project logo"
+                className="sr-only"
+                onChange={handleLogoSelection}
+              />
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={logoSaving}
+                  onClick={() => logoInputRef.current?.click()}
+                >
+                  Choose image
+                </Button>
+                <Button
+                  type="button"
+                  disabled={!selectedLogo || logoSaving}
+                  onClick={handleLogoUpload}
+                >
+                  {logoSaving ? "Uploading..." : "Upload logo"}
+                </Button>
+              </div>
+              {selectedLogo && (
+                <p className="mt-2 text-[0.8462rem] text-zinc-500 dark:text-zinc-400">
+                  Selected: {selectedLogo.name}
+                </p>
+              )}
+              {brandingLoadError && (
+                <p role="alert" className="mt-2 text-[0.9231rem] text-red-600 dark:text-red-400">
+                  {brandingLoadError}
+                </p>
+              )}
+              {logoError && (
+                <p role="alert" className="mt-2 text-[0.9231rem] text-red-600 dark:text-red-400">
+                  {logoError}
+                </p>
+              )}
+              {!logoError && !brandingLoadError && logoUrl && !selectedLogo && (
+                <p role="status" className="mt-2 text-[0.8462rem] text-green-700 dark:text-green-400">
+                  Project logo is set.
+                </p>
+              )}
+            </div>
+          </div>
+        </Card>
+      )}
 
       <Card className="min-w-0 overflow-hidden">
         <div className="border-b border-zinc-100 px-5 py-3.5 dark:border-zinc-800">

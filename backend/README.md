@@ -25,6 +25,10 @@ Laravel is accessible, powerful, and provides tools required for large, robust a
 
 Email one-time codes are the current second-factor delivery method. Configure a real Laravel mail transport before using OTP sign-in outside tests; the default `MAIL_MAILER=log` transport is intentionally rejected outside the testing environment so codes are not written to logs.
 
+OTP emails are queued through Redis and sent by the Compose `queue` worker. Start it with `docker compose up -d` along with the other backend services.
+
+Each OTP code expires after 60 seconds. Resending is available after the 60-second cooldown, while the login challenge remains valid for up to five minutes from its initial issue.
+
 For SMTP, set these values in `backend/.env` using credentials from your mail provider:
 
 ```dotenv

@@ -63,7 +63,7 @@ class OtpBlockedAccountAdminTest extends TestCase
             'email' => $member->email,
             'password' => 'Correct-Horse-Battery-2',
         ])->assertAccepted();
-        $mail = Mail::sent(LoginOtpMail::class)->first();
+        $mail = Mail::queued(LoginOtpMail::class)->first();
         $this->assertNotNull($mail);
 
         $member->forceFill([

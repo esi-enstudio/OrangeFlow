@@ -13,6 +13,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { Logo } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { SessionCheckingScreen } from "@/components/session-checking-screen";
 import {
   getSessionUser,
   login,
@@ -25,6 +26,10 @@ import {
   loginSchema,
   type LoginFormValues,
 } from "@/lib/validation/auth-schemas";
+import {
+  formatResendCountdown,
+  secondsUntilResend,
+} from "@/lib/otp-resend-timer";
 import {
   AlertIcon,
   CheckCircleIcon,
@@ -49,6 +54,8 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [challengeId, setChallengeId] = useState<string | null>(null);
   const [pendingEmail, setPendingEmail] = useState("");
+  const [resendCooldownVersion, setResendCooldownVersion] = useState(0);
+  const [resendCountdown, setResendCountdown] = useState(0);
   const [otpDigits, setOtpDigits] = useState<string[]>(() =>
     Array.from({ length: 6 }, () => ""),
   );
@@ -56,6 +63,24 @@ export default function LoginPage() {
   const [verificationPending, setVerificationPending] = useState(false);
   const [resendPending, setResendPending] = useState(false);
   const [resendMessage, setResendMessage] = useState("");
+
+  useEffect(() => {
+    if (resendCooldownVersion === 0) return;
+
+    const deadline = Date.now() + 60_000;
+    const updateCountdown = () => {
+      const remaining = secondsUntilResend(deadline);
+      setResendCountdown(remaining);
+
+      if (remaining === 0) {
+        window.clearInterval(timer);
+      }
+    };
+
+    const timer = window.setInterval(updateCountdown, 1000);
+    updateCountdown();
+    return () => window.clearInterval(timer);
+  }, [resendCooldownVersion]);
 
   useEffect(() => {
     let active = true;
@@ -95,6 +120,8 @@ export default function LoginPage() {
       if (result.otpRequired) {
         setPendingEmail(email);
         setOtpDigits(Array.from({ length: 6 }, () => ""));
+        setResendCountdown(60);
+        setResendCooldownVersion((version) => version + 1);
         setChallengeId(result.challengeId);
         return;
       }
@@ -178,13 +205,15 @@ export default function LoginPage() {
   };
 
   const handleResend = async () => {
-    if (!challengeId) return;
+    if (!challengeId || resendCountdown > 0) return;
 
     setError("");
     setResendMessage("");
     setResendPending(true);
     try {
       await resendLoginOtp(challengeId);
+      setResendCountdown(60);
+      setResendCooldownVersion((version) => version + 1);
       setResendMessage("A new code has been sent to your email.");
     } catch (resendError) {
       setError(
@@ -200,17 +229,15 @@ export default function LoginPage() {
   const returnToCredentials = () => {
     setChallengeId(null);
     setPendingEmail("");
+    setResendCooldownVersion(0);
+    setResendCountdown(0);
     setOtpDigits(Array.from({ length: 6 }, () => ""));
     setError("");
     setResendMessage("");
   };
 
   if (checkingSession) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-white text-[1rem] text-zinc-500 dark:bg-zinc-950 dark:text-zinc-400">
-        Checking your session...
-      </main>
-    );
+    return <SessionCheckingScreen />;
   }
 
   return (
@@ -319,7 +346,9 @@ export default function LoginPage() {
                   </div>
                 </fieldset>
                 <p id="otp-help" className="mt-1.5 text-[0.8462rem] text-zinc-500 dark:text-zinc-400">
-                  The code expires in five minutes.
+                  {resendCountdown > 0
+                    ? `This code expires in ${formatResendCountdown(resendCountdown)}.`
+                    : "This code has expired. Request a new code to continue."}
                 </p>
               </div>
 
@@ -338,14 +367,16 @@ export default function LoginPage() {
                 </p>
               )}
               <div className="flex items-center justify-between text-[0.9231rem]">
-                <button
-                  type="button"
-                  onClick={handleResend}
-                  disabled={resendPending}
-                  className="font-medium text-orange-600 transition hover:text-orange-700 disabled:cursor-not-allowed disabled:opacity-60 dark:text-orange-400"
-                >
-                  {resendPending ? "Sending..." : "Resend code"}
-                </button>
+                {resendCountdown === 0 && (
+                  <button
+                    type="button"
+                    onClick={handleResend}
+                    disabled={resendPending}
+                    className="font-medium text-orange-600 transition hover:text-orange-700 disabled:cursor-not-allowed disabled:opacity-60 dark:text-orange-400"
+                  >
+                    {resendPending ? "Sending..." : "Resend code"}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={returnToCredentials}

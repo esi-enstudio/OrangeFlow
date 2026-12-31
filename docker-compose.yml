@@ -13,6 +13,21 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  queue:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: orangeflow_queue
+    command: ["php", "artisan", "queue:work", "redis", "--sleep=3", "--tries=3", "--timeout=60"]
+    volumes:
+      - ./backend:/var/www/backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
   nginx:
     image: nginx:alpine
     container_name: orangeflow_nginx
