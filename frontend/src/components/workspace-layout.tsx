@@ -146,7 +146,7 @@ export function WorkspaceLayout({
           type="button"
           aria-label="Close sidebar"
           onClick={() => setSidebarOpen(false)}
-          className="fixed inset-0 z-30 bg-zinc-950/45 lg:hidden"
+          className="fixed inset-0 z-30 bg-zinc-950/45 backdrop-blur-sm lg:hidden"
         />
       )}
 

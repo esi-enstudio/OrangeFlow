@@ -357,7 +357,7 @@ export default function SettingsPage() {
         <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:gap-5">
           <div className="min-w-0">
             <h3 className="text-[1rem] font-semibold text-zinc-800 dark:text-zinc-200">
-              Email verification code
+              2-Step Verification
             </h3>
             <p className="mt-1 text-[0.9231rem] text-zinc-500 dark:text-zinc-400">
               Require a one-time code sent to your email every time you sign in.
