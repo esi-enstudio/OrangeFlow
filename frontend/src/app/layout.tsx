@@ -18,6 +18,9 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   description: "OrangeFlow workspace — projects, tasks and team updates in one place.",
+  appleWebApp: {
+    title: "OrangeFlow",
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
