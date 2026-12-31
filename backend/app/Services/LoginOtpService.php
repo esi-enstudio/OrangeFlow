@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Contracts\LoginOtpDelivery;
+use App\Exceptions\AccountDeactivatedException;
 use App\Exceptions\LoginOtpAccountBlockedException;
 use App\Exceptions\LoginOtpDeliveryException;
 use App\Models\User;
@@ -30,6 +31,11 @@ class LoginOtpService
     {
         return Cache::lock($this->userLockKey($user), 10)->block(3, function () use ($user, $remember): string {
             $user->refresh();
+
+            if (! $user->isActive()) {
+                $this->invalidateCurrentChallenge($user);
+                throw new AccountDeactivatedException;
+            }
 
             if ($user->isOtpBlocked()) {
                 throw new LoginOtpAccountBlockedException;
@@ -251,6 +257,12 @@ class LoginOtpService
         string $challengeId,
         bool $requireUnexpiredCode = true,
     ): array {
+        if (! $user->isActive()) {
+            $this->forgetChallenge($user, $challengeId);
+            $this->invalidateCurrentChallenge($user);
+            throw new AccountDeactivatedException;
+        }
+
         if ($user->isOtpBlocked()) {
             $this->forgetChallenge($user, $challengeId);
             throw new LoginOtpAccountBlockedException;

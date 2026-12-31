@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Attributes\ScopedBy;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Storage;
@@ -20,10 +21,13 @@ use Spatie\Permission\Traits\HasRoles;
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, HasRoles, Notifiable;
+    use HasFactory, HasRoles, Notifiable {
+        HasRoles::teams as protected spatieTeams;
+    }
 
     protected $attributes = [
         'login_otp_enabled' => true,
+        'is_active' => true,
     ];
 
     /**
@@ -36,10 +40,38 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'is_active' => 'boolean',
             'login_otp_enabled' => 'boolean',
             'otp_failed_attempts' => 'integer',
             'otp_blocked_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Exclude the JSON data column from Spatie's DISTINCT team query because
+     * PostgreSQL does not define an equality operator for the json type.
+     */
+    public function teams(): BelongsToMany
+    {
+        $house = new House;
+
+        $columns = [
+            ...House::getCustomColumns(),
+            $house->getCreatedAtColumn(),
+            $house->getUpdatedAtColumn(),
+        ];
+
+        return $this->spatieTeams()->select(
+            array_map(
+                static fn (string $column): string => $house->qualifyColumn($column),
+                $columns,
+            ),
+        );
+    }
+
+    public function isActive(): bool
+    {
+        return (bool) $this->is_active;
     }
 
     public function isOtpBlocked(): bool

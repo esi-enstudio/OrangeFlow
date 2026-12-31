@@ -126,6 +126,79 @@ class HouseManagementTest extends TestCase
             ->assertJsonValidationErrors(['email', 'lifting_date', 'latitude', 'longitude']);
     }
 
+    public function test_house_fields_are_validated_by_type_and_format_on_create_and_update(): void
+    {
+        $house = House::create(['name' => 'Existing House', 'code' => 'HOUSE-005']);
+        $this->actingAs($this->superAdmin());
+
+        $this->postJson('/api/admin/houses', [
+            'code' => ['HOUSE-006'],
+            'name' => 'Invalid Field Types',
+            'cluster' => ['North'],
+            'region' => 123,
+            'wh_region' => false,
+            'district' => ['Dinajpur'],
+            'email' => ['house@example.test'],
+            'address' => 123,
+            'lifting_date' => '15/01/2026',
+            'latitude' => 'not-a-number',
+            'longitude' => true,
+            'bts_id' => 123,
+            'is_active' => 'yes',
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors([
+                'code',
+                'cluster',
+                'region',
+                'wh_region',
+                'district',
+                'email',
+                'address',
+                'lifting_date',
+                'latitude',
+                'longitude',
+                'bts_id',
+                'is_active',
+            ]);
+
+        $this->postJson('/api/admin/houses', [
+            'code' => 'HOUSE-007',
+            'name' => 'Too Long Fields',
+            'cluster' => str_repeat('a', 256),
+            'email' => str_repeat('a', 250).'@example.test',
+            'address' => str_repeat('a', 5001),
+            'latitude' => '90.0000001',
+            'longitude' => '-180.0000001',
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors([
+                'cluster',
+                'email',
+                'address',
+                'latitude',
+                'longitude',
+            ]);
+
+        $this->patchJson("/api/admin/houses/{$house->getKey()}", [
+            'name' => 123,
+            'email' => ['updated@example.test'],
+            'lifting_date' => '2026-02-30',
+            'latitude' => 'north',
+            'longitude' => false,
+            'is_active' => 'yes',
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors([
+                'name',
+                'email',
+                'lifting_date',
+                'latitude',
+                'longitude',
+                'is_active',
+            ]);
+    }
+
     public function test_guest_and_regular_member_cannot_manage_houses(): void
     {
         $this->getJson('/api/admin/houses')->assertUnauthorized();

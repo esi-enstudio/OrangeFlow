@@ -11,6 +11,7 @@ import {
   BellIcon,
   ChevronRightIcon,
   DashboardIcon,
+  FolderIcon,
   LogOutIcon,
   MenuIcon,
   SearchIcon,
@@ -27,7 +28,13 @@ import {
   type HouseContext,
 } from "@/lib/house-management";
 
-export type WorkspaceSection = "Dashboard" | "Reports" | "Settings" | "Profile" | "Houses";
+export type WorkspaceSection =
+  | "Dashboard"
+  | "Reports"
+  | "Settings"
+  | "Profile"
+  | "Users"
+  | "Houses";
 
 type NavItem = {
   name: WorkspaceSection;
@@ -49,7 +56,10 @@ const navSections: ReadonlyArray<{ label: string; items: readonly NavItem[] }> =
   },
   {
     label: "Administration",
-    items: [{ name: "Houses", icon: UsersIcon, href: "/admin/houses" }],
+    items: [
+      { name: "Users", icon: UsersIcon, href: "/admin/users" },
+      { name: "Houses", icon: FolderIcon, href: "/admin/houses" },
+    ],
   },
 ];
 

@@ -1,0 +1,975 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
+import Image from "next/image";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useForm } from "react-hook-form";
+import { Logo } from "@/components/logo";
+import { SessionCheckingScreen } from "@/components/session-checking-screen";
+import { WorkspaceLayout } from "@/components/workspace-layout";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Input,
+  Label,
+  SectionHeader,
+  Skeleton,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  buttonClassName,
+} from "@/components/ui";
+import {
+  EyeIcon,
+  EyeOffIcon,
+  FolderIcon,
+  PlusIcon,
+  UploadIcon,
+  UserIcon,
+  UsersIcon,
+} from "@/components/icons";
+import {
+  AuthError,
+  getSessionUser,
+  peekSessionUser,
+  type AuthUser,
+} from "@/lib/auth";
+import {
+  createAdminUser,
+  deleteAdminUser,
+  getAdminUsers,
+  removeAdminUserAvatar,
+  updateAdminUser,
+  updateAdminUserStatus,
+  uploadAdminUserAvatar,
+  type AdminUser,
+} from "@/lib/user-management";
+import {
+  createUserSchema,
+  updateUserSchema,
+  type CreateUserFormValues,
+} from "@/lib/validation/user-schemas";
+
+const emptyUserForm: CreateUserFormValues = {
+  name: "",
+  email: "",
+  password: "",
+  password_confirmation: "",
+};
+
+function FieldError({ id, message }: { id: string; message?: string }) {
+  if (!message) return null;
+
+  return (
+    <p id={id} role="alert" className="mt-1.5 text-[0.8462rem] text-red-600 dark:text-red-400">
+      {message}
+    </p>
+  );
+}
+
+function getErrorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error ? error.message : fallback;
+}
+
+function formatCreatedAt(value: string | null): string {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+
+  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(date);
+}
+
+function getInitials(name: string): string {
+  const initials = name
+    .trim()
+    .split(/\s+/)
+    .map((part) => part[0] ?? "")
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+
+  return initials || "U";
+}
+
+function avatarErrorMessage(error: unknown): string {
+  if (error instanceof AuthError) {
+    return error.fieldErrors.avatar?.[0] ?? error.message;
+  }
+
+  return getErrorMessage(error, "Unable to upload the photo. Please try again.");
+}
+
+export default function AdminUsersPage() {
+  const router = useRouter();
+  const [user, setUser] = useState<AuthUser | null>(() => peekSessionUser() ?? null);
+  const [authState, setAuthState] = useState<"checking" | "ready" | "error">(
+    () => (peekSessionUser() ? "ready" : "checking"),
+  );
+  const [users, setUsers] = useState<AdminUser[]>([]);
+  const [usersLoading, setUsersLoading] = useState(true);
+  const [usersError, setUsersError] = useState("");
+  const [pageError, setPageError] = useState("");
+  const [pageSuccess, setPageSuccess] = useState("");
+  const [createdUser, setCreatedUser] = useState<AdminUser | null>(null);
+  const [editingUser, setEditingUser] = useState<AdminUser | null>(null);
+  const [deletingUserId, setDeletingUserId] = useState<number | null>(null);
+  const [statusConfirmUserId, setStatusConfirmUserId] = useState<number | null>(null);
+  const [statusBusyUserId, setStatusBusyUserId] = useState<number | null>(null);
+  const [busyUserId, setBusyUserId] = useState<number | null>(null);
+  const [showPasswords, setShowPasswords] = useState(false);
+  const avatarInputRef = useRef<HTMLInputElement>(null);
+  const [avatarFile, setAvatarFile] = useState<File | null>(null);
+  const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
+  const [avatarError, setAvatarError] = useState("");
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [avatarInputKey, setAvatarInputKey] = useState(0);
+
+  const form = useForm<CreateUserFormValues>({
+    resolver: zodResolver(editingUser ? updateUserSchema : createUserSchema),
+    defaultValues: emptyUserForm,
+  });
+
+  const refreshUsers = useCallback(async () => {
+    setUsersLoading(true);
+    setUsersError("");
+    try {
+      setUsers(await getAdminUsers());
+    } catch (error) {
+      setUsersError(getErrorMessage(error, "Unable to load user accounts."));
+    } finally {
+      setUsersLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (avatarPreview) {
+        URL.revokeObjectURL(avatarPreview);
+      }
+    };
+  }, [avatarPreview]);
+
+  useEffect(() => {
+    let active = true;
+
+    getSessionUser()
+      .then((sessionUser) => {
+        if (!active) return;
+        if (!sessionUser) {
+          router.replace("/login");
+          return;
+        }
+        if (sessionUser.role !== "super_admin") {
+          router.replace("/dashboard");
+          return;
+        }
+
+        setUser(sessionUser);
+        setAuthState("ready");
+        void refreshUsers();
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        if (error instanceof AuthError && error.status === 401) {
+          router.replace("/login");
+          return;
+        }
+        setPageError(getErrorMessage(error, "Unable to verify your session."));
+        setAuthState("error");
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [refreshUsers, router]);
+
+  const clearAlerts = () => {
+    setPageError("");
+    setPageSuccess("");
+    setCreatedUser(null);
+  };
+
+  const clearAvatarSelection = () => {
+    setAvatarFile(null);
+    setAvatarPreview(null);
+    setAvatarError("");
+    setAvatarInputKey((key) => key + 1);
+  };
+
+  const applyUpdatedUser = (updated: AdminUser) => {
+    setUsers((current) =>
+      current
+        .map((listedUser) => (listedUser.id === updated.id ? updated : listedUser))
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    );
+  };
+
+  const startEditingUser = (target: AdminUser) => {
+    clearAlerts();
+    clearAvatarSelection();
+    setDeletingUserId(null);
+    setStatusConfirmUserId(null);
+    setEditingUser(target);
+    form.clearErrors();
+    form.reset({
+      name: target.name,
+      email: target.email,
+      password: "",
+      password_confirmation: "",
+    });
+  };
+
+  const cancelEditingUser = () => {
+    setEditingUser(null);
+    clearAvatarSelection();
+    form.clearErrors();
+    form.reset(emptyUserForm);
+  };
+
+  const handleAvatarSelect = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    setAvatarError("");
+
+    if (!file) {
+      return;
+    }
+
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      setAvatarError("Please choose a JPG, PNG or WebP image.");
+      event.target.value = "";
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      setAvatarError("The image must be 5 MB or smaller.");
+      event.target.value = "";
+      return;
+    }
+
+    setAvatarFile(file);
+    setAvatarPreview(URL.createObjectURL(file));
+  };
+
+  const handleRemoveAvatar = async () => {
+    if (!editingUser || avatarBusy) {
+      return;
+    }
+
+    const target = editingUser;
+    setAvatarError("");
+    setPageError("");
+    setPageSuccess("");
+    setAvatarBusy(true);
+
+    try {
+      const updated = await removeAdminUserAvatar(target.id);
+      applyUpdatedUser(updated);
+      setEditingUser(updated);
+      clearAvatarSelection();
+      setPageSuccess(`${updated.name}'s photo was removed.`);
+    } catch (error) {
+      if (error instanceof AuthError && error.status === 401) {
+        router.replace("/login");
+        return;
+      }
+      setAvatarError(getErrorMessage(error, "Unable to remove the photo. Please try again."));
+    } finally {
+      setAvatarBusy(false);
+    }
+  };
+
+  const handleSubmitUser = form.handleSubmit(async (values) => {
+    const target = editingUser;
+    clearAlerts();
+    setAvatarError("");
+    form.clearErrors();
+
+    try {
+      if (target) {
+        let updated = await updateAdminUser(target.id, values);
+
+        if (avatarFile) {
+          try {
+            updated = await uploadAdminUserAvatar(target.id, avatarFile);
+          } catch (error) {
+            if (error instanceof AuthError && error.status === 401) {
+              router.replace("/login");
+              return;
+            }
+            applyUpdatedUser(updated);
+            setEditingUser(updated);
+            form.reset({
+              name: updated.name,
+              email: updated.email,
+              password: "",
+              password_confirmation: "",
+            });
+            setAvatarError(avatarErrorMessage(error));
+            return;
+          }
+        }
+
+        applyUpdatedUser(updated);
+        setEditingUser(null);
+        clearAvatarSelection();
+        setPageSuccess(`${updated.name} was updated.`);
+        form.reset(emptyUserForm);
+        return;
+      }
+
+      let created = await createAdminUser(values);
+
+      if (avatarFile) {
+        try {
+          created = await uploadAdminUserAvatar(created.id, avatarFile);
+        } catch (error) {
+          if (error instanceof AuthError && error.status === 401) {
+            router.replace("/login");
+            return;
+          }
+          setUsers((current) =>
+            [...current, created].sort((a, b) => a.name.localeCompare(b.name)),
+          );
+          setCreatedUser(created);
+          setEditingUser(created);
+          form.reset({
+            name: created.name,
+            email: created.email,
+            password: "",
+            password_confirmation: "",
+          });
+          setPageSuccess(`${created.name} was created.`);
+          setAvatarError(`The account was created, but the photo was not uploaded. ${avatarErrorMessage(error)}`);
+          return;
+        }
+      }
+
+      setUsers((current) =>
+        [...current, created].sort((a, b) => a.name.localeCompare(b.name)),
+      );
+      setCreatedUser(created);
+      setPageSuccess(`${created.name} was created.`);
+      clearAvatarSelection();
+      form.reset(emptyUserForm);
+    } catch (error) {
+      if (error instanceof AuthError && error.status === 401) {
+        router.replace("/login");
+        return;
+      }
+      if (error instanceof AuthError) {
+        for (const field of [
+          "name",
+          "email",
+          "password",
+          "password_confirmation",
+        ] as const) {
+          const message = error.fieldErrors[field]?.[0];
+          if (message) {
+            form.setError(field, { type: "server", message });
+          }
+        }
+      }
+      setPageError(
+        getErrorMessage(
+          error,
+          target ? "Unable to update this user." : "Unable to create this user.",
+        ),
+      );
+    }
+  });
+
+  const handleStatusChange = async (target: AdminUser, isActive: boolean) => {
+    clearAlerts();
+    setStatusBusyUserId(target.id);
+
+    try {
+      const updated = await updateAdminUserStatus(target.id, isActive);
+      applyUpdatedUser(updated);
+      if (editingUser?.id === updated.id) {
+        setEditingUser(updated);
+      }
+      setStatusConfirmUserId(null);
+      setPageSuccess(`${updated.name} was ${updated.isActive ? "activated" : "deactivated"}.`);
+    } catch (error) {
+      if (error instanceof AuthError && error.status === 401) {
+        router.replace("/login");
+        return;
+      }
+      setStatusConfirmUserId(null);
+      setPageError(getErrorMessage(error, "Unable to update this user's status."));
+    } finally {
+      setStatusBusyUserId(null);
+    }
+  };
+
+  const handleDeleteUser = async (target: AdminUser) => {
+    clearAlerts();
+    setStatusConfirmUserId(null);
+    setBusyUserId(target.id);
+
+    try {
+      await deleteAdminUser(target.id);
+      setUsers((current) => current.filter((listedUser) => listedUser.id !== target.id));
+      if (editingUser?.id === target.id) {
+        setEditingUser(null);
+        clearAvatarSelection();
+        form.reset(emptyUserForm);
+      }
+      setDeletingUserId(null);
+      setPageSuccess(`${target.name} was deleted.`);
+    } catch (error) {
+      if (error instanceof AuthError && error.status === 401) {
+        router.replace("/login");
+        return;
+      }
+      setDeletingUserId(null);
+      setPageError(getErrorMessage(error, "Unable to delete this user."));
+    } finally {
+      setBusyUserId(null);
+    }
+  };
+
+  if (authState === "checking") return <SessionCheckingScreen />;
+
+  if (authState === "error" || !user) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#f6f7f9] px-4 dark:bg-zinc-950">
+        <Card className="w-full max-w-[420px] p-6 text-center">
+          <Logo />
+          <p role="alert" className="mt-5 text-[1rem] text-red-600 dark:text-red-400">
+            {pageError || "Unable to verify your session."}
+          </p>
+          <Button
+            variant="secondary"
+            type="button"
+            onClick={() => window.location.reload()}
+            className="mt-4"
+          >
+            Try again
+          </Button>
+        </Card>
+      </main>
+    );
+  }
+
+  const errors = form.formState.errors;
+  const actionsDisabled =
+    busyUserId !== null ||
+    statusBusyUserId !== null ||
+    avatarBusy ||
+    form.formState.isSubmitting;
+
+  return (
+    <WorkspaceLayout
+      user={user}
+      activeNav="Users"
+      onActiveNavChange={() => router.push("/dashboard")}
+    >
+      <div className="mx-auto w-full max-w-[1180px] space-y-5">
+        <header>
+          <h1 className="text-balance text-[1.6923rem] font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
+            Users
+          </h1>
+          <p className="mt-1 text-pretty text-[1rem] text-zinc-500 dark:text-zinc-400">
+            Create, edit, activate or deactivate, and remove user accounts and review which Houses each account can access.
+          </p>
+        </header>
+
+        <div className="space-y-3" aria-live="polite">
+          {pageError && <Alert variant="error">{pageError}</Alert>}
+          {pageSuccess && (
+            <Alert variant="success">
+              {pageSuccess}{" "}
+              {createdUser && (
+                <Link
+                  href="/admin/houses"
+                  className="font-semibold underline underline-offset-2 hover:text-emerald-800 dark:hover:text-emerald-200"
+                >
+                  Assign {createdUser.name} to a House
+                </Link>
+              )}
+            </Alert>
+          )}
+        </div>
+
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)]">
+          <Card className="min-w-0 self-start overflow-hidden">
+            <SectionHeader
+              icon={<UserIcon className="h-4 w-4" />}
+              title={editingUser ? "Edit user" : "Create user"}
+              description={
+                editingUser
+                  ? `Update ${editingUser.name}'s account details or set a new password.`
+                  : "Add an account that can be assigned to one or more Houses."
+              }
+            />
+            <form onSubmit={handleSubmitUser} className="space-y-4 p-5" noValidate>
+              <div>
+                <p
+                  id="user-avatar-label"
+                  className="text-[0.9231rem] font-medium text-zinc-700 dark:text-zinc-300"
+                >
+                  Profile photo
+                </p>
+                <div className="mt-2 flex flex-wrap items-center gap-3">
+                  {avatarPreview ? (
+                    <Image
+                      src={avatarPreview}
+                      alt="Selected profile photo preview"
+                      width={64}
+                      height={64}
+                      unoptimized
+                      className="h-16 w-16 shrink-0 rounded-full object-cover ring-2 ring-orange-500/60"
+                    />
+                  ) : editingUser?.avatarUrl ? (
+                    <Image
+                      src={editingUser.avatarUrl}
+                      alt={`${editingUser.name} profile photo`}
+                      width={64}
+                      height={64}
+                      unoptimized
+                      loading="lazy"
+                      decoding="async"
+                      className="h-16 w-16 shrink-0 rounded-full object-cover ring-1 ring-zinc-200 dark:ring-zinc-700"
+                    />
+                  ) : (
+                    <span
+                      aria-hidden="true"
+                      className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-orange-100 text-[1.1538rem] font-semibold text-orange-700 ring-1 ring-orange-200 dark:bg-orange-500/20 dark:text-orange-300 dark:ring-orange-900/60"
+                    >
+                      {getInitials(editingUser?.name ?? "New user")}
+                    </span>
+                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="small"
+                      onClick={() => avatarInputRef.current?.click()}
+                      disabled={form.formState.isSubmitting || avatarBusy}
+                      aria-describedby="user-avatar-hint"
+                    >
+                      <UploadIcon className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                      {avatarFile || editingUser?.avatarUrl ? "Change photo" : "Upload photo"}
+                    </Button>
+                    {avatarFile && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="small"
+                        onClick={clearAvatarSelection}
+                        disabled={form.formState.isSubmitting || avatarBusy}
+                      >
+                        Cancel photo
+                      </Button>
+                    )}
+                    {editingUser?.avatarUrl && !avatarFile && (
+                      <Button
+                        type="button"
+                        variant="danger"
+                        size="small"
+                        onClick={() => void handleRemoveAvatar()}
+                        disabled={form.formState.isSubmitting || avatarBusy}
+                      >
+                        {avatarBusy ? "Removing…" : "Remove photo"}
+                      </Button>
+                    )}
+                  </div>
+                  <input
+                    key={avatarInputKey}
+                    ref={avatarInputRef}
+                    id="user-avatar-input"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    onChange={handleAvatarSelect}
+                    aria-labelledby="user-avatar-label"
+                  />
+                </div>
+                <p
+                  id="user-avatar-hint"
+                  className="mt-2 text-[0.8462rem] text-zinc-500 dark:text-zinc-400"
+                >
+                  JPG, PNG or WebP, up to 5 MB. Photos are cropped to 512×512 when saved.{" "}
+                  {editingUser
+                    ? "Uploaded when you save changes."
+                    : "Uploaded after the account is created."}
+                </p>
+                {avatarFile && (
+                  <p className="mt-1 truncate text-[0.8462rem] text-zinc-400 dark:text-zinc-500">
+                    {avatarFile.name} · {(avatarFile.size / 1024).toFixed(0)} KB
+                  </p>
+                )}
+                {avatarError && (
+                  <p
+                    role="alert"
+                    className="mt-1.5 text-[0.8462rem] text-red-600 dark:text-red-400"
+                  >
+                    {avatarError}
+                  </p>
+                )}
+              </div>
+              <Label className="block">
+                Name
+                <Input
+                  id="new-user-name"
+                  type="text"
+                  autoComplete="off"
+                  maxLength={255}
+                  invalid={Boolean(errors.name)}
+                  aria-describedby={errors.name ? "new-user-name-error" : undefined}
+                  className="mt-1.5"
+                  {...form.register("name")}
+                />
+                <FieldError id="new-user-name-error" message={errors.name?.message} />
+              </Label>
+              <Label className="block">
+                Email
+                <Input
+                  id="new-user-email"
+                  type="email"
+                  autoComplete="off"
+                  spellCheck={false}
+                  maxLength={255}
+                  invalid={Boolean(errors.email)}
+                  aria-describedby={errors.email ? "new-user-email-error" : undefined}
+                  className="mt-1.5"
+                  {...form.register("email")}
+                />
+                <FieldError id="new-user-email-error" message={errors.email?.message} />
+              </Label>
+              <Label className="block">
+                Password
+                <div className="relative mt-1.5">
+                  <Input
+                    id="new-user-password"
+                    type={showPasswords ? "text" : "password"}
+                    autoComplete="new-password"
+                    maxLength={255}
+                    invalid={Boolean(errors.password)}
+                    aria-describedby={
+                      errors.password
+                        ? "new-user-password-error"
+                        : "new-user-password-hint"
+                    }
+                    className="pr-10"
+                    {...form.register("password")}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPasswords((value) => !value)}
+                    aria-label={showPasswords ? "Hide passwords" : "Show passwords"}
+                    aria-pressed={showPasswords}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-600 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
+                  >
+                    {showPasswords ? (
+                      <EyeOffIcon className="h-4 w-4" />
+                    ) : (
+                      <EyeIcon className="h-4 w-4" />
+                    )}
+                  </button>
+                </div>
+                <span
+                  id="new-user-password-hint"
+                  className="mt-1.5 block text-[0.8462rem] font-normal text-zinc-500 dark:text-zinc-400"
+                >
+                  {editingUser
+                    ? "Leave both password fields blank to keep the current password. Otherwise use at least 8 characters with letters and numbers."
+                    : "Use at least 8 characters with letters and numbers. Share the temporary password securely."}
+                </span>
+                <FieldError id="new-user-password-error" message={errors.password?.message} />
+              </Label>
+              <Label className="block">
+                Confirm password
+                <Input
+                  id="new-user-password-confirmation"
+                  type={showPasswords ? "text" : "password"}
+                  autoComplete="new-password"
+                  maxLength={255}
+                  invalid={Boolean(errors.password_confirmation)}
+                  aria-describedby={
+                    errors.password_confirmation
+                      ? "new-user-password-confirmation-error"
+                      : undefined
+                  }
+                  className="mt-1.5"
+                  {...form.register("password_confirmation")}
+                />
+                <FieldError
+                  id="new-user-password-confirmation-error"
+                  message={errors.password_confirmation?.message}
+                />
+              </Label>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="submit"
+                  disabled={form.formState.isSubmitting || avatarBusy}
+                  className="w-full sm:w-auto"
+                >
+                  {editingUser ? null : (
+                    <PlusIcon className="h-4 w-4" aria-hidden="true" />
+                  )}
+                  {form.formState.isSubmitting
+                    ? editingUser
+                      ? "Saving…"
+                      : "Creating…"
+                    : editingUser
+                      ? "Save changes"
+                      : "Create user"}
+                </Button>
+                {editingUser && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={cancelEditingUser}
+                    disabled={form.formState.isSubmitting || avatarBusy}
+                    className="w-full sm:w-auto"
+                  >
+                    Cancel
+                  </Button>
+                )}
+              </div>
+            </form>
+          </Card>
+
+          <Card className="min-w-0 overflow-hidden">
+            <SectionHeader
+              icon={<UsersIcon className="h-4 w-4" />}
+              title="Users"
+              description="Only standard user accounts are listed here. Super-admin accounts are managed from the server."
+              action={
+                <Link
+                  href="/admin/houses"
+                  className={buttonClassName({ variant: "secondary", size: "compact" })}
+                >
+                  <FolderIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                  Manage Houses
+                </Link>
+              }
+            />
+            {usersError ? (
+              <div className="space-y-3 p-5">
+                <Alert variant="error">{usersError}</Alert>
+                <Button variant="secondary" size="small" onClick={() => void refreshUsers()}>
+                  Try again
+                </Button>
+              </div>
+            ) : usersLoading ? (
+              <div className="space-y-3 p-5" role="status" aria-label="Loading users">
+                {[0, 1, 2].map((row) => (
+                  <div key={row} className="flex items-center justify-between gap-4">
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <Skeleton className="h-4 w-36" />
+                      <Skeleton className="h-3.5 w-52 max-w-full" />
+                    </div>
+                    <Skeleton className="h-6 w-20 rounded-full" />
+                  </div>
+                ))}
+              </div>
+            ) : users.length === 0 ? (
+              <div className="p-5">
+                <p className="text-[0.9231rem] text-zinc-500 dark:text-zinc-400">
+                  No users have been created yet. Create the first account with the form.
+                </p>
+              </div>
+            ) : (
+              <div className="p-5">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-14">SL</TableHead>
+                      <TableHead>Name</TableHead>
+                      <TableHead>Email</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Houses</TableHead>
+                      <TableHead>Created</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {users.map((listedUser, index) => (
+                      <TableRow key={listedUser.id}>
+                        <TableCell className="text-[0.9231rem] tabular-nums text-zinc-500 dark:text-zinc-400">
+                          {index + 1}
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            {listedUser.avatarUrl ? (
+                              <Image
+                                src={listedUser.avatarUrl}
+                                alt=""
+                                width={36}
+                                height={36}
+                                unoptimized
+                                loading="lazy"
+                                decoding="async"
+                                className="h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-zinc-200 dark:ring-zinc-700"
+                              />
+                            ) : (
+                              <span
+                                aria-hidden="true"
+                                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-orange-100 text-[0.8462rem] font-semibold text-orange-700 ring-1 ring-orange-200 dark:bg-orange-500/20 dark:text-orange-300 dark:ring-orange-900/60"
+                              >
+                                {getInitials(listedUser.name)}
+                              </span>
+                            )}
+                            <span className="truncate font-medium text-zinc-900 dark:text-zinc-100">
+                              {listedUser.name}
+                            </span>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <span className="break-all text-[0.9231rem]">
+                            {listedUser.email}
+                          </span>
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap">
+                          <Badge variant={listedUser.isActive ? "green" : "orange"}>
+                            {listedUser.isActive ? "Active" : "Inactive"}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>
+                          {listedUser.houses.length === 0 ? (
+                            <span className="text-[0.8462rem] text-zinc-400 dark:text-zinc-500">
+                              Not assigned
+                            </span>
+                          ) : (
+                            <div className="flex flex-wrap gap-1.5">
+                              {listedUser.houses.map((house) => (
+                                <Badge
+                                  key={house.id}
+                                  variant="blue"
+                                  className="max-w-[220px] truncate"
+                                  title={house.name}
+                                >
+                                  {house.name}
+                                </Badge>
+                              ))}
+                            </div>
+                          )}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap text-[0.9231rem] text-zinc-500 dark:text-zinc-400">
+                          {formatCreatedAt(listedUser.createdAt)}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap">
+                          {statusConfirmUserId === listedUser.id ? (
+                            <div
+                              className="flex flex-wrap items-center justify-end gap-1.5"
+                              role="group"
+                              aria-label={`Confirm deactivating ${listedUser.name}`}
+                            >
+                              <span className="text-[0.8462rem] text-orange-600 dark:text-orange-400">
+                                Deactivate user?
+                              </span>
+                              <Button
+                                variant="danger"
+                                size="compact"
+                                onClick={() => void handleStatusChange(listedUser, false)}
+                                disabled={statusBusyUserId === listedUser.id}
+                              >
+                                {statusBusyUserId === listedUser.id
+                                  ? "Updating…"
+                                  : "Deactivate"}
+                              </Button>
+                              <Button
+                                variant="secondary"
+                                size="compact"
+                                onClick={() => setStatusConfirmUserId(null)}
+                                disabled={statusBusyUserId === listedUser.id}
+                              >
+                                Cancel
+                              </Button>
+                            </div>
+                          ) : deletingUserId === listedUser.id ? (
+                            <div
+                              className="flex flex-wrap items-center justify-end gap-1.5"
+                              role="group"
+                              aria-label={`Confirm deleting ${listedUser.name}`}
+                            >
+                              <span className="text-[0.8462rem] text-red-600 dark:text-red-400">
+                                Delete user?
+                              </span>
+                              <Button
+                                variant="danger"
+                                size="compact"
+                                onClick={() => void handleDeleteUser(listedUser)}
+                                disabled={busyUserId === listedUser.id}
+                              >
+                                {busyUserId === listedUser.id ? "Deleting…" : "Delete"}
+                              </Button>
+                              <Button
+                                variant="secondary"
+                                size="compact"
+                                onClick={() => setDeletingUserId(null)}
+                                disabled={busyUserId === listedUser.id}
+                              >
+                                Cancel
+                              </Button>
+                            </div>
+                          ) : (
+                            <div className="flex flex-wrap items-center justify-end gap-1.5">
+                              {listedUser.isActive ? (
+                                <Button
+                                  variant="secondary"
+                                  size="compact"
+                                  onClick={() => {
+                                    clearAlerts();
+                                    setDeletingUserId(null);
+                                    setStatusConfirmUserId(listedUser.id);
+                                  }}
+                                  disabled={actionsDisabled}
+                                >
+                                  Deactivate
+                                </Button>
+                              ) : (
+                                <Button
+                                  variant="secondary"
+                                  size="compact"
+                                  onClick={() => void handleStatusChange(listedUser, true)}
+                                  disabled={actionsDisabled}
+                                >
+                                  Activate
+                                </Button>
+                              )}
+                              <Button
+                                variant="secondary"
+                                size="compact"
+                                onClick={() => startEditingUser(listedUser)}
+                                disabled={actionsDisabled}
+                              >
+                                Edit
+                              </Button>
+                              <Button
+                                variant="danger"
+                                size="compact"
+                                onClick={() => {
+                                  clearAlerts();
+                                  setStatusConfirmUserId(null);
+                                  setDeletingUserId(listedUser.id);
+                                }}
+                                disabled={actionsDisabled}
+                              >
+                                Delete
+                              </Button>
+                            </div>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </Card>
+        </div>
+      </div>
+    </WorkspaceLayout>
+  );
+}

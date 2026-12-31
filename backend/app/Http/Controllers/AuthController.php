@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\AccountDeactivatedException;
 use App\Exceptions\LoginOtpAccountBlockedException;
 use App\Exceptions\LoginOtpDeliveryException;
 use App\Http\Requests\LoginRequest;
@@ -38,6 +39,10 @@ class AuthController extends Controller
             ]);
         }
 
+        if (! $user->isActive()) {
+            return $this->deactivatedResponse();
+        }
+
         if ($user->isOtpBlocked()) {
             return $this->blockedResponse();
         }
@@ -45,6 +50,8 @@ class AuthController extends Controller
         if ($user->login_otp_enabled) {
             try {
                 $challengeId = $otp->issue($user, $request->boolean('remember'));
+            } catch (AccountDeactivatedException) {
+                return $this->deactivatedResponse();
             } catch (LoginOtpAccountBlockedException) {
                 return $this->blockedResponse();
             } catch (LoginOtpDeliveryException) {
@@ -69,6 +76,8 @@ class AuthController extends Controller
                 $request->validated('challenge_id'),
                 $request->validated('code'),
             );
+        } catch (AccountDeactivatedException) {
+            return $this->deactivatedResponse();
         } catch (LoginOtpAccountBlockedException) {
             return $this->blockedResponse();
         }
@@ -84,6 +93,8 @@ class AuthController extends Controller
     {
         try {
             $otp->resend($request->validated('challenge_id'));
+        } catch (AccountDeactivatedException) {
+            return $this->deactivatedResponse();
         } catch (LoginOtpAccountBlockedException) {
             return $this->blockedResponse();
         } catch (LoginOtpDeliveryException) {
@@ -121,5 +132,12 @@ class AuthController extends Controller
         return response()->json([
             'message' => LoginOtpAccountBlockedException::MESSAGE,
         ], 423);
+    }
+
+    private function deactivatedResponse(): JsonResponse
+    {
+        return response()->json([
+            'message' => AccountDeactivatedException::MESSAGE,
+        ], 403);
     }
 }
