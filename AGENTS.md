@@ -110,6 +110,19 @@ Superpowers skills are installed in `.agents/skills/` and `.claude/skills/`, tra
 - Update skills with `npx skills update -p -y`. Add more with `npx skills add <owner/repo> --skill <name> -y`.
 - Other installed skills in this folder: `tailwind-4-docs`, `web-design-guidelines`.
 
+## Security (mandatory)
+
+- Every feature, endpoint, upload, form and component must be built **secure by default** and assumed to receive hostile input. Never trade security for convenience; if a requirement conflicts with security, stop and explain the risk to the user first.
+- **Server-side authorization:** authenticate and authorize every sensitive route, and verify ownership/role on every record. Never rely on client-side checks or hidden UI. New admin routes must be behind `auth:sanctum` + role middleware.
+- **Input & output:** validate all input with Form Requests / Zod, use parameterized Eloquent queries (never interpolate user input into raw SQL), keep mass-assignment protection (`$fillable`/validated fields only), and let React/Blade escape output. Never pass untrusted data to `dangerouslySetInnerHTML`, `eval`, inline event handlers or dynamic `href`/`src`.
+- **Auth & sessions:** hash passwords, regenerate sessions on login and password change, invalidate sessions/remember tokens and pending OTP challenges when credentials change, keep Sanctum CSRF protection (`X-XSRF-TOKEN` on mutations, `credentials: "include"`), throttle login/OTP/password/upload/sensitive routes, and avoid account/user enumeration in responses or timing.
+- **Cookies & CORS:** never weaken cookie flags (`HttpOnly`, `SameSite=lax`, `Secure` in production, `SESSION_ENCRYPT=true`) or the `localhost:3000` CORS allowlist. Mutations must require CSRF; production must run over HTTPS with HSTS enabled.
+- **Uploads:** accept only allowlisted image MIME types, enforce size and dimension limits, re-encode images to a safe format, generate random filenames, store them outside executable paths, and never trust original filenames or client MIME types.
+- **Secrets & errors:** never commit `.env`, keys, tokens, passwords or credentials; never log OTPs, passwords or secrets; keep `APP_DEBUG=false` and `APP_ENV=production` in production so stack traces and internals are not exposed.
+- **Headers & infrastructure:** keep the security headers in `backend/docker/nginx/default.conf` and `frontend/next.config.ts`, disable server tokens/powered-by headers, do not expose PostgreSQL/Redis ports, and keep containers/dependencies updated.
+- **OTP & rate limits:** OTP codes must stay random, short-lived, stored hashed, attempt-limited and rate-limited; challenges must be single-use and invalidated when security settings or credentials change.
+- **Verify before shipping:** add/keep tests for authentication, authorization, validation and rate limiting, run `docker compose exec app php artisan test`, `npm run lint`, and `npm run build`, and fix any security regression before reporting done.
+
 ## Git
 
 - The project has one Git repo at the root on branch `main`.

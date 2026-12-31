@@ -7,14 +7,19 @@ use App\Http\Requests\UpdatePasswordRequest;
 use App\Http\Requests\UpdateProfileRequest;
 use App\Models\User;
 use App\Services\AvatarService;
+use App\Services\LoginOtpService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
 class ProfileController extends Controller
 {
-    public function __construct(private readonly AvatarService $avatars) {}
+    public function __construct(
+        private readonly AvatarService $avatars,
+        private readonly LoginOtpService $otp,
+    ) {}
 
     public function show(Request $request): JsonResponse
     {
@@ -28,7 +33,14 @@ class ProfileController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
-        $user->fill($request->validated())->save();
+        $user->fill($request->validated());
+        $emailChanged = $user->isDirty('email');
+        $user->save();
+
+        if ($emailChanged) {
+            // Any pending code was sent to the previous address.
+            $this->otp->invalidateForUser($user);
+        }
 
         return $this->respond($user);
     }
@@ -37,7 +49,16 @@ class ProfileController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
-        $user->update(['password' => $request->validated('password')]);
+        $user->password = $request->validated('password');
+        $user->remember_token = Str::random(60);
+        $user->save();
+
+        // Other devices are signed out by the password hash session check.
+        $this->otp->invalidateForUser($user);
+
+        if ($request->hasSession()) {
+            $request->session()->regenerate();
+        }
 
         return response()->json(['message' => 'Password updated.']);
     }

@@ -12,7 +12,7 @@ use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Storage;
 
 #[Fillable(['name', 'email', 'password'])]
-#[Hidden(['password', 'remember_token'])]
+#[Hidden(['password', 'remember_token', 'avatar_path', 'otp_failed_attempts', 'otp_blocked_at'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */

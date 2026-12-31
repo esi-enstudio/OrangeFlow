@@ -23,7 +23,7 @@ class UpdateProjectLogoRequest extends FormRequest
                 'image',
                 'mimes:jpg,jpeg,png,webp',
                 'max:500',
-                'dimensions:max_width=6000,max_height=6000',
+                'dimensions:max_width=4096,max_height=4096',
             ],
         ];
     }

@@ -23,7 +23,7 @@ class UpdateAvatarRequest extends FormRequest
                 'image',
                 'mimes:jpg,jpeg,png,webp',
                 'max:5120',
-                'dimensions:min_width=64,min_height=64,max_width=6000,max_height=6000',
+                'dimensions:min_width=64,min_height=64,max_width=4096,max_height=4096',
             ],
         ];
     }

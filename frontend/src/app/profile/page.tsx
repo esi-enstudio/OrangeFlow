@@ -707,7 +707,7 @@ export default function ProfilePage() {
                   Change password
                 </h2>
                 <p className="mt-0.5 text-[0.9231rem] text-zinc-500 dark:text-zinc-400">
-                  Use at least 8 characters. Other devices will be signed out.
+                  Use at least 12 characters with letters and numbers. Other devices will be signed out.
                 </p>
               </div>
             </div>
@@ -755,7 +755,7 @@ export default function ProfilePage() {
                 id="new-password"
                 type={passwordInputType}
                 autoComplete="new-password"
-                placeholder="At least 8 characters"
+                placeholder="At least 12 characters"
                 invalid={Boolean(passwordForm.formState.errors.password)}
                 aria-describedby={
                   passwordForm.formState.errors.password ? "new-password-error" : undefined

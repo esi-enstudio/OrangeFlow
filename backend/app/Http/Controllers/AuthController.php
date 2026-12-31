@@ -18,13 +18,21 @@ use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
+    /**
+     * A valid bcrypt hash used to equalize password-check timing for unknown emails.
+     */
+    private const DUMMY_PASSWORD_HASH = '$2y$12$Zpt4u6ICWS8FjxDqiOf4nOZua18pVTHZ1TjoLFGad65qCIa0kE5ki';
+
     public function login(LoginRequest $request, LoginOtpService $otp): JsonResponse
     {
         $credentials = $request->validated();
         $user = User::where('email', $credentials['email'])->first();
-        $validPassword = $user !== null && Hash::check($credentials['password'], $user->password);
+        $validPassword = Hash::check(
+            $credentials['password'],
+            $user?->password ?? self::DUMMY_PASSWORD_HASH,
+        );
 
-        if (! $validPassword) {
+        if ($user === null || ! $validPassword) {
             throw ValidationException::withMessages([
                 'email' => ['The provided credentials are incorrect.'],
             ]);

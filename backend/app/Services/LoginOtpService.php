@@ -214,6 +214,13 @@ class LoginOtpService
         });
     }
 
+    public function invalidateForUser(User $user): void
+    {
+        Cache::lock($this->userLockKey($user), 10)->block(3, function () use ($user): void {
+            $this->invalidateCurrentChallenge($user);
+        });
+    }
+
     public function unblock(User $user): User
     {
         return Cache::lock($this->userLockKey($user), 10)->block(3, function () use ($user): User {

@@ -14,6 +14,10 @@ RUN apk add --no-cache shadow \
     && usermod -u 1000 www-data \
     && groupmod -g 1000 www-data
 
+RUN echo "expose_php=Off" > /usr/local/etc/php/conf.d/security.ini \
+    && echo "display_errors=Off" >> /usr/local/etc/php/conf.d/security.ini \
+    && echo "log_errors=On" >> /usr/local/etc/php/conf.d/security.ini
+
 COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
 
 WORKDIR /var/www/backend

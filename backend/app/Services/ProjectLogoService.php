@@ -6,12 +6,15 @@ use App\Exceptions\ProjectLogoProcessingException;
 use App\Exceptions\ProjectLogoStorageException;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 
 class ProjectLogoService
 {
     private const LOGO_PATH = 'project/logo.webp';
+
+    private const LOGO_VERSION_CACHE_KEY = 'project-logo-version';
 
     public function __construct(private readonly SquareImageProcessor $images) {}
 
@@ -24,7 +27,11 @@ class ProjectLogoService
         }
 
         $url = $disk->url(self::LOGO_PATH);
-        $version = md5((string) $disk->get(self::LOGO_PATH));
+        $version = Cache::remember(
+            self::LOGO_VERSION_CACHE_KEY,
+            now()->addHour(),
+            fn (): string => md5((string) $disk->get(self::LOGO_PATH)),
+        );
         $separator = str_contains($url, '?') ? '&' : '?';
 
         return $url.$separator.'v='.$version;
@@ -53,6 +60,8 @@ class ProjectLogoService
         if ($stored === false) {
             throw new ProjectLogoStorageException('Unable to store the project logo.');
         }
+
+        Cache::put(self::LOGO_VERSION_CACHE_KEY, md5($contents), now()->addHour());
 
         try {
             $logoUrl = $this->logoUrl();

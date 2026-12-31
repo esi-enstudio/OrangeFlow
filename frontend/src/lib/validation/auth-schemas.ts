@@ -22,7 +22,7 @@ export const resetRequestSchema = z.object({
 
 export const resetPasswordSchema = z
   .object({
-    password: z.string().min(8, "Password must be at least 8 characters long."),
+    password: z.string().min(12, "Password must be at least 12 characters long."),
     password_confirmation: z.string(),
   })
   .superRefine(({ password, password_confirmation }, context) => {
@@ -43,7 +43,7 @@ export const profileSchema = z.object({
 export const profilePasswordSchema = z
   .object({
     current_password: z.string().min(1, "Please enter your current password."),
-    password: z.string().min(8, "Password must be at least 8 characters long."),
+    password: z.string().min(12, "Password must be at least 12 characters long."),
     password_confirmation: z.string(),
   })
   .superRefine(({ password, password_confirmation }, context) => {

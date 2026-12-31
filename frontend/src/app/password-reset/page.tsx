@@ -92,7 +92,7 @@ function ResetContent() {
           Set a new password
         </h1>
         <p className="mt-2 text-[1rem] leading-relaxed text-zinc-500 dark:text-zinc-400">
-          Choose a strong password with at least 8 characters.
+          Choose a strong password with at least 12 characters, including letters and numbers.
         </p>
 
         <form onSubmit={handleSavePassword} noValidate className="mt-6 space-y-4">
@@ -106,7 +106,7 @@ function ResetContent() {
                 id="new-password"
                 type={showPassword ? "text" : "password"}
                 autoComplete="new-password"
-                placeholder="At least 8 characters"
+                placeholder="At least 12 characters"
                 invalid={Boolean(passwordForm.formState.errors.password)}
                 aria-describedby={
                   passwordForm.formState.errors.password ? "new-password-error" : undefined
