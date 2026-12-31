@@ -235,6 +235,7 @@ export default function SettingsPage() {
     <WorkspaceLayout
       user={user}
       activeNav="Settings"
+      blockedAccountCount={blockedAccounts?.length ?? null}
       onActiveNavChange={() => router.push("/dashboard")}
     >
       <div className="mx-auto w-full max-w-[920px]">

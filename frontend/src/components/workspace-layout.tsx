@@ -5,6 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { Logo } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { Badge } from "@/components/ui";
 import {
   BellIcon,
   ChevronRightIcon,
@@ -100,6 +101,7 @@ function UserAvatar({
 type WorkspaceLayoutProps = {
   user: AuthUser;
   activeNav: WorkspaceSection;
+  blockedAccountCount?: number | null;
   onActiveNavChange: (section: WorkspaceSection) => void;
   children: ReactNode;
 };
@@ -107,6 +109,7 @@ type WorkspaceLayoutProps = {
 export function WorkspaceLayout({
   user,
   activeNav,
+  blockedAccountCount,
   onActiveNavChange,
   children,
 }: WorkspaceLayoutProps) {
@@ -199,6 +202,17 @@ export function WorkspaceLayout({
                         }`}
                       />
                       <span className="truncate">{item.name}</span>
+                      {item.name === "Settings" &&
+                        blockedAccountCount != null &&
+                        blockedAccountCount > 0 && (
+                          <Badge
+                            variant="orange"
+                            aria-label={`${blockedAccountCount} blocked accounts`}
+                            className="ml-auto min-w-5 justify-center text-[0.7692rem] leading-none"
+                          >
+                            {blockedAccountCount}
+                          </Badge>
+                        )}
                     </>
                   );
 
