@@ -1,0 +1,12 @@
+{
+    "mcpServers": {
+        "laravel-boost": {
+            "command": "php",
+            "args": ["backend/artisan", "boost:mcp"]
+        },
+        "laravel-docs": {
+            "type": "http",
+            "url": "https://laravel.com/mcp"
+        }
+    }
+}

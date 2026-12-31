@@ -14,7 +14,6 @@ import {
   MenuIcon,
   SearchIcon,
   SlidersIcon,
-  TrendUpIcon,
   UserIcon,
   XIcon,
 } from "@/components/icons";
@@ -31,10 +30,7 @@ type NavItem = {
 const navSections: ReadonlyArray<{ label: string; items: readonly NavItem[] }> = [
   {
     label: "Workspace",
-    items: [
-      { name: "Dashboard", icon: DashboardIcon },
-      { name: "Reports", icon: TrendUpIcon },
-    ],
+    items: [{ name: "Dashboard", icon: DashboardIcon }],
   },
   {
     label: "Account",

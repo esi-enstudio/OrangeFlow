@@ -2,6 +2,18 @@
 
 Instructions for coding agents working on **OrangeFlow**.
 
+## Mandatory: Laravel standards (read before any Laravel code)
+
+Every AI agent MUST follow this before writing or modifying backend/Laravel code:
+
+1. Read [`backend/AGENTS.md`](backend/AGENTS.md) — the mandatory Laravel Engineering Standards policy plus the generated Laravel Boost guidelines — and the project-specific rules in [`docs/`](docs/).
+2. Follow the official **Laravel for Agents** playbook: https://laravel.com/for/agents and https://laravel.com/agents.md; use https://laravel.com/agents/tasks.md for task routing. Prefer live Markdown from `laravel.com` over training memory.
+3. Verify Laravel-specific APIs against the installed version using `https://laravel.com/llms/search?q={query}` (`&content=true` for excerpts), direct `.md` pages, or the zero-auth **Laravel Docs MCP** (`https://laravel.com/mcp`, configured in `.mcp.json`). Local version-matched docs, schema, and logs are available through the **Laravel Boost MCP** (`php backend/artisan boost:mcp`), also configured in `.mcp.json`.
+4. Detect installed versions before relying on package APIs (`composer show --direct`, `composer show laravel/framework`, `backend/composer.json`); activate the relevant Boost skill from `backend/.agents/skills/` or `backend/.claude/skills/`.
+5. Follow the mandatory workflow in `backend/AGENTS.md` §15: Understand → Verify → Plan → Implement → Verify → Report, including automated tests (`docker compose exec app php artisan test`) and Pint (`php backend/vendor/bin/pint --dirty --format agent` on the host, since the container bind mount cannot see `.git`).
+
+`CLAUDE.md` imports this file, so Claude Code inherits the same rules.
+
 ## Project overview
 
 OrangeFlow is a full-stack web application:

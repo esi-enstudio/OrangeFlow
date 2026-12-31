@@ -6,7 +6,6 @@ import { useSearchParams } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { Logo } from "@/components/logo";
-import { ThemeToggle } from "@/components/theme-toggle";
 import {
   Button,
   Card,
@@ -288,10 +287,6 @@ function ResetContent() {
 export default function PasswordResetPage() {
   return (
     <main className="relative flex min-h-screen flex-col items-center justify-center bg-[#f6f7f9] px-4 py-10 dark:bg-zinc-950">
-      <div className="absolute right-4 top-4">
-        <ThemeToggle />
-      </div>
-
       <Logo />
       <div className="mt-8 flex w-full justify-center">
         <Suspense

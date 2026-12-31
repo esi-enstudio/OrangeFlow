@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { PageTitle } from "@/components/page-title";
 import { ProjectBrandingProvider } from "@/components/project-branding-provider";
+import { RouteLoadingIndicator } from "@/components/route-loading-indicator";
 import { fontPreferenceInitScript } from "@/lib/font-preference";
 import { themeInitScript } from "@/lib/theme";
 import "./globals.css";
@@ -41,6 +42,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full flex flex-col">
         <ProjectBrandingProvider>
           <PageTitle />
+          <RouteLoadingIndicator />
           {children}
         </ProjectBrandingProvider>
       </body>

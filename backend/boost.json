@@ -1,6 +1,8 @@
 {
     "agents": [
-        "claude_code"
+        "claude_code",
+        "codex",
+        "opencode"
     ],
     "cloud": true,
     "guidelines": true,
