@@ -12,7 +12,6 @@ import { useRouter } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { Logo } from "@/components/logo";
-import { ThemeToggle } from "@/components/theme-toggle";
 import { SessionCheckingScreen } from "@/components/session-checking-screen";
 import {
   getSessionUser,
@@ -285,10 +284,6 @@ export default function LoginPage() {
       {/* Form panel */}
       <div className="flex flex-col items-center justify-center bg-white px-5 py-10 dark:bg-zinc-950 sm:px-10">
         <div className="w-full max-w-[380px]">
-          <div className="mb-6 flex justify-end">
-            <ThemeToggle />
-          </div>
-
           <div className="mb-8 lg:hidden">
             <Logo />
           </div>

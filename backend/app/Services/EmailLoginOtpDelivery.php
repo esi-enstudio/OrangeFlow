@@ -21,6 +21,10 @@ class EmailLoginOtpDelivery implements LoginOtpDelivery
             );
         }
 
-        Mail::to($user->email)->send(new LoginOtpMail($code));
+        Mail::to($user->email)->send(new LoginOtpMail(
+            code: $code,
+            recipientName: $user->name,
+            supportEmail: (string) config('mail.from.address'),
+        ));
     }
 }

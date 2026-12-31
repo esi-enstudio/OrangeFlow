@@ -14,7 +14,33 @@ class LoginOtpMail extends Mailable implements ShouldQueue
 {
     use Queueable, SerializesModels;
 
-    public function __construct(public readonly string $code) {}
+    public readonly string $recipientName;
+
+    public readonly string $supportEmail;
+
+    public readonly string $appName;
+
+    public readonly int $expiryMinutes;
+
+    public function __construct(
+        public readonly string $code,
+        ?string $recipientName = null,
+        ?string $supportEmail = null,
+        ?int $expiryMinutes = null,
+    ) {
+        $this->recipientName = trim((string) $recipientName) !== ''
+            ? trim((string) $recipientName)
+            : 'there';
+        $this->supportEmail = trim((string) $supportEmail) !== ''
+            ? trim((string) $supportEmail)
+            : 'hello@example.com';
+
+        $configuredAppName = trim((string) config('app.name'));
+        $this->appName = $configuredAppName !== '' && $configuredAppName !== 'Laravel'
+            ? $configuredAppName
+            : 'OrangeFlow';
+        $this->expiryMinutes = $expiryMinutes ?? 1;
+    }
 
     /**
      * Get the message envelope.
