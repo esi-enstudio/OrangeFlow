@@ -5,6 +5,7 @@ export interface Profile {
   name: string;
   email: string;
   role: string;
+  roles: string[];
   avatarUrl: string | null;
   createdAt: string;
 }
@@ -19,12 +20,15 @@ function parseProfile(body: unknown): Profile {
   }
 
   const user = body.user;
+  const roles = user.roles === undefined ? [] : user.roles;
   if (
     typeof user.id !== "number" ||
     typeof user.name !== "string" ||
     typeof user.email !== "string" ||
     typeof user.role !== "string" ||
-    typeof user.created_at !== "string"
+    typeof user.created_at !== "string" ||
+    !Array.isArray(roles) ||
+    !roles.every((role) => typeof role === "string")
   ) {
     throw new Error("The profile service returned an invalid response.");
   }
@@ -34,6 +38,7 @@ function parseProfile(body: unknown): Profile {
     name: user.name,
     email: user.email,
     role: user.role,
+    roles,
     avatarUrl: typeof user.avatar_url === "string" ? user.avatar_url : null,
     createdAt: user.created_at,
   };

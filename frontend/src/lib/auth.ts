@@ -3,6 +3,7 @@ export interface AuthUser {
   name: string;
   email: string;
   role: string;
+  roles: string[];
   avatarUrl: string | null;
   loginOtpEnabled: boolean;
 }
@@ -134,13 +135,16 @@ function parseUser(body: unknown): AuthUser {
   }
 
   const user = body.user;
+  const roles = user.roles === undefined ? [] : user.roles;
   if (
     typeof user.id !== "number" ||
     typeof user.name !== "string" ||
     typeof user.email !== "string" ||
     typeof user.role !== "string" ||
     user.role.length === 0 ||
-    typeof user.login_otp_enabled !== "boolean"
+    typeof user.login_otp_enabled !== "boolean" ||
+    !Array.isArray(roles) ||
+    !roles.every((role) => typeof role === "string")
   ) {
     throw new Error("The authentication service returned an invalid user response.");
   }
@@ -150,6 +154,7 @@ function parseUser(body: unknown): AuthUser {
     name: user.name,
     email: user.email,
     role: user.role,
+    roles,
     avatarUrl: typeof user.avatar_url === "string" ? user.avatar_url : null,
     loginOtpEnabled: user.login_otp_enabled,
   };

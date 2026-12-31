@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Scopes\UserHouseScope;
 use App\Models\User;
 use App\Services\LoginOtpService;
 use Illuminate\Http\JsonResponse;
@@ -11,7 +12,8 @@ class OtpBlockedAccountController extends Controller
     public function index(): JsonResponse
     {
         $users = User::query()
-            ->where('role', '!=', 'super_admin')
+            ->withoutGlobalScope(UserHouseScope::class)
+            ->where('legacy_role', '!=', 'super_admin')
             ->whereNotNull('otp_blocked_at')
             ->orderBy('otp_blocked_at')
             ->get(['id', 'name', 'email', 'otp_blocked_at'])
@@ -28,7 +30,7 @@ class OtpBlockedAccountController extends Controller
 
     public function unblock(User $user, LoginOtpService $otp): JsonResponse
     {
-        abort_unless($user->role !== 'super_admin' && $user->isOtpBlocked(), 404);
+        abort_unless(! $user->isSuperAdmin() && $user->isOtpBlocked(), 404);
 
         $otp->unblock($user);
 

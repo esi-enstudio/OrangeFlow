@@ -439,13 +439,21 @@ export default function ProfilePage() {
     .join("")
     .slice(0, 2)
     .toUpperCase();
-  const roleLabel = profile.role === "super_admin" ? "Super Admin" : profile.role;
+  const roleLabel =
+    profile.role === "super_admin"
+      ? "Super Admin"
+      : profile.roles.length > 0
+        ? profile.roles
+            .map((role) => role.replaceAll("_", " ").replace(/^\w/, (letter) => letter.toUpperCase()))
+            .join(", ")
+        : profile.role.replaceAll("_", " ").replace(/^\w/, (letter) => letter.toUpperCase());
   const passwordInputType = showPasswords ? "text" : "password";
   const workspaceUser: AuthUser = {
     id: profile.id,
     name: profile.name,
     email: profile.email,
     role: profile.role,
+    roles: profile.roles,
     avatarUrl: profile.avatarUrl,
     loginOtpEnabled: cachedUser?.loginOtpEnabled ?? false,
   };

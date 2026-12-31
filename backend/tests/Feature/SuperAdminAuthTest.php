@@ -3,13 +3,16 @@
 namespace Tests\Feature;
 
 use App\Mail\LoginOtpMail;
+use App\Models\House;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class SuperAdminAuthTest extends TestCase
@@ -70,19 +73,63 @@ class SuperAdminAuthTest extends TestCase
     {
         $user = User::factory()->create();
 
-        $this->assertSame('member', $user->fresh()->role);
+        $this->assertSame('member', $user->fresh()->legacy_role);
     }
 
-    public function test_role_cannot_be_changed_through_mass_assignment(): void
+    public function test_super_admin_marker_is_preserved_in_the_compatibility_payload(): void
+    {
+        $admin = User::factory()->create(['legacy_role' => 'super_admin']);
+
+        $this->assertTrue($admin->isSuperAdmin());
+        $this->assertSame('super_admin', $admin->toAuthPayload()['role']);
+        $this->assertIsArray($admin->toAuthPayload()['roles']);
+    }
+
+    public function test_super_admin_gate_grants_abilities_without_granting_them_to_members(): void
+    {
+        Gate::define('manage-houses', fn (User $user): bool => false);
+
+        $admin = User::factory()->create(['legacy_role' => 'super_admin']);
+        $member = User::factory()->create(['legacy_role' => 'member']);
+
+        $this->assertTrue(Gate::forUser($admin)->allows('manage-houses'));
+        $this->assertFalse(Gate::forUser($member)->allows('manage-houses'));
+    }
+
+    public function test_current_house_roles_are_returned_for_a_valid_session_membership(): void
+    {
+        $house = House::create(['code' => 'HOUSE-001', 'name' => 'Assigned House']);
+        $member = User::factory()->create(['legacy_role' => 'member']);
+
+        setPermissionsTeamId($house->id);
+        try {
+            $role = Role::create([
+                'name' => 'operator',
+                'guard_name' => 'web',
+                'house_id' => $house->id,
+            ]);
+            $member->assignRole($role);
+        } finally {
+            setPermissionsTeamId(null);
+        }
+
+        $this->actingAs($member)
+            ->withSession(['active_house_id' => $house->id])
+            ->getJson('/api/auth/user')
+            ->assertOk()
+            ->assertJsonPath('user.roles', ['operator']);
+    }
+
+    public function test_legacy_role_cannot_be_changed_through_mass_assignment(): void
     {
         $user = User::create([
             'name' => 'Untrusted User',
             'email' => 'untrusted@example.test',
             'password' => 'password',
-            'role' => 'super_admin',
+            'legacy_role' => 'super_admin',
         ]);
 
-        $this->assertSame('member', $user->fresh()->role);
+        $this->assertSame('member', $user->fresh()->legacy_role);
     }
 
     public function test_invalid_password_is_rejected_and_members_can_request_otp(): void
@@ -130,7 +177,7 @@ class SuperAdminAuthTest extends TestCase
         $admin = User::factory()->create([
             'email' => 'admin@example.test',
             'password' => 'Correct-Horse-Battery-2',
-            'role' => 'super_admin',
+            'legacy_role' => 'super_admin',
         ]);
         Mail::fake();
         $this->get('/sanctum/csrf-cookie')->assertNoContent();
@@ -162,7 +209,7 @@ class SuperAdminAuthTest extends TestCase
 
     public function test_logout_invalidates_the_authenticated_session(): void
     {
-        $admin = User::factory()->create(['role' => 'super_admin']);
+        $admin = User::factory()->create(['legacy_role' => 'super_admin']);
         $this->actingAs($admin);
 
         $this->postJson('/api/auth/logout')
@@ -180,7 +227,7 @@ class SuperAdminAuthTest extends TestCase
         $this->assertMatchesRegularExpression('/Temporary password: (\S+)/', $output);
         preg_match('/Temporary password: (\S+)/', $output, $matches);
         $admin = User::where('email', 'admin@example.test')->firstOrFail();
-        $this->assertSame('super_admin', $admin->role);
+        $this->assertSame('super_admin', $admin->legacy_role);
         $this->assertTrue(Hash::check($matches[1], $admin->password));
 
         $this->assertSame(1, Artisan::call('admin:create', ['email' => 'another@example.test']));

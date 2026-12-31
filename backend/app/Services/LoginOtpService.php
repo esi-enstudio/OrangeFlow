@@ -93,7 +93,7 @@ class LoginOtpService
             if (! Hash::check($code, $state['code_hash'])) {
                 $state['attempts']++;
 
-                if ($user->role !== 'super_admin') {
+                if (! $user->isSuperAdmin()) {
                     $user->otp_failed_attempts++;
 
                     if ($user->otp_failed_attempts >= 3) {
@@ -126,7 +126,7 @@ class LoginOtpService
                 $this->invalidChallenge();
             }
 
-            if ($user->role !== 'super_admin' && $user->otp_failed_attempts > 0) {
+            if (! $user->isSuperAdmin() && $user->otp_failed_attempts > 0) {
                 $user->otp_failed_attempts = 0;
                 $user->save();
             }

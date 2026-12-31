@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Models\Scopes\UserHouseScope;
 use App\Models\User;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Validator;
@@ -15,7 +16,7 @@ class CreateSuperAdmin extends Command
 
     public function handle(): int
     {
-        if (User::where('role', 'super_admin')->exists()) {
+        if (User::withoutGlobalScope(UserHouseScope::class)->where('legacy_role', 'super_admin')->exists()) {
             $this->error('A super-admin account already exists.');
 
             return self::FAILURE;
@@ -38,7 +39,7 @@ class CreateSuperAdmin extends Command
         $user->name = (string) $this->option('name');
         $user->email = $email;
         $user->password = $password;
-        $user->role = 'super_admin';
+        $user->legacy_role = 'super_admin';
         $user->save();
 
         $this->info("Super-admin created: {$user->email}");

@@ -3,9 +3,10 @@
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import { Logo } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { Badge } from "@/components/ui";
+import { Badge, TenantSwitcher } from "@/components/ui";
 import {
   BellIcon,
   ChevronRightIcon,
@@ -15,11 +16,18 @@ import {
   SearchIcon,
   SlidersIcon,
   UserIcon,
+  UsersIcon,
   XIcon,
 } from "@/components/icons";
 import type { AuthUser } from "@/lib/auth";
+import { getCurrentUser, updateSessionCache } from "@/lib/auth";
+import {
+  getHouseContext,
+  updateHouseContext,
+  type HouseContext,
+} from "@/lib/house-management";
 
-export type WorkspaceSection = "Dashboard" | "Reports" | "Settings" | "Profile";
+export type WorkspaceSection = "Dashboard" | "Reports" | "Settings" | "Profile" | "Houses";
 
 type NavItem = {
   name: WorkspaceSection;
@@ -39,6 +47,10 @@ const navSections: ReadonlyArray<{ label: string; items: readonly NavItem[] }> =
       { name: "Profile", icon: UserIcon, href: "/profile" },
     ],
   },
+  {
+    label: "Administration",
+    items: [{ name: "Houses", icon: UsersIcon, href: "/admin/houses" }],
+  },
 ];
 
 function getInitials(name: string): string {
@@ -50,10 +62,16 @@ function getInitials(name: string): string {
     .toUpperCase();
 }
 
-function getRoleLabel(role: string): string {
-  return role === "super_admin"
-    ? "Super Admin"
-    : role.replaceAll("_", " ").replace(/^\w/, (letter) => letter.toUpperCase());
+function formatRoleName(role: string): string {
+  return role.replaceAll("_", " ").replace(/^\w/, (letter) => letter.toUpperCase());
+}
+
+function getRoleLabel(user: AuthUser): string {
+  if (user.role === "super_admin") return "Super Admin";
+
+  return user.roles.length > 0
+    ? user.roles.map(formatRoleName).join(", ")
+    : formatRoleName(user.role);
 }
 
 function UserAvatar({
@@ -109,9 +127,57 @@ export function WorkspaceLayout({
   onActiveNavChange,
   children,
 }: WorkspaceLayoutProps) {
+  const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [refreshedUser, setRefreshedUser] = useState<AuthUser | null>(null);
+  const [houseContext, setHouseContext] = useState<HouseContext | null>(null);
+  const [houseContextError, setHouseContextError] = useState("");
+  const [houseSwitching, setHouseSwitching] = useState(false);
+  const [houseSwitchError, setHouseSwitchError] = useState("");
   const initials = getInitials(user.name);
-  const roleLabel = getRoleLabel(user.role);
+  const roleLabel = getRoleLabel(refreshedUser ?? user);
+
+  useEffect(() => {
+    if (user.role === "super_admin") return;
+
+    let active = true;
+    getHouseContext()
+      .then((context) => {
+        if (active) setHouseContext(context);
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setHouseContextError(
+            error instanceof Error ? error.message : "Unable to load your Houses.",
+          );
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [user.role]);
+
+  const handleHouseChange = async (houseId: string) => {
+    if (houseSwitching || houseId.length === 0) return;
+
+    setHouseSwitching(true);
+    setHouseSwitchError("");
+    try {
+      const house = await updateHouseContext(houseId);
+      if (houseContext) setHouseContext({ ...houseContext, house });
+      const refreshedUser = await getCurrentUser();
+      setRefreshedUser(refreshedUser);
+      updateSessionCache({ roles: refreshedUser.roles });
+      router.refresh();
+    } catch (error) {
+      setHouseSwitchError(
+        error instanceof Error ? error.message : "Unable to switch Houses.",
+      );
+    } finally {
+      setHouseSwitching(false);
+    }
+  };
 
   useEffect(() => {
     if (!sidebarOpen) return;
@@ -168,7 +234,9 @@ export function WorkspaceLayout({
         </div>
 
         <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
-          {navSections.map((section) => (
+          {navSections
+            .filter((section) => user.role === "super_admin" || section.label !== "Administration")
+            .map((section) => (
             <div key={section.label}>
               <p className="px-3 pb-2 text-[0.7692rem] font-semibold uppercase tracking-[0.08em] text-zinc-400 dark:text-zinc-500">
                 {section.label}
@@ -239,7 +307,7 @@ export function WorkspaceLayout({
                 })}
               </div>
             </div>
-          ))}
+            ))}
         </nav>
 
         <div className="border-t border-zinc-100 p-3 dark:border-zinc-800">
@@ -293,6 +361,24 @@ export function WorkspaceLayout({
           </div>
 
           <div className="ml-auto flex items-center gap-2">
+            {houseContext && houseContext.houses.length > 0 && (
+              <div className="w-32 sm:w-44">
+                <TenantSwitcher
+                  tenants={houseContext.houses}
+                  value={houseContext.house?.id ?? ""}
+                  onChange={handleHouseChange}
+                  disabled={houseSwitching}
+                />
+              </div>
+            )}
+            {(houseContextError || houseSwitchError) && (
+              <span
+                role="alert"
+                className="hidden max-w-48 truncate text-[0.8462rem] text-red-600 sm:inline dark:text-red-400"
+              >
+                {houseSwitchError || houseContextError}
+              </span>
+            )}
             <div className="relative hidden w-full max-w-[240px] lg:block xl:max-w-[280px]">
               <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400 dark:text-zinc-500" />
               <input

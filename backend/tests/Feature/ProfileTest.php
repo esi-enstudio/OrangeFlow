@@ -29,7 +29,7 @@ class ProfileTest extends TestCase
             'name' => 'Super Admin',
             'email' => 'admin@example.test',
             'password' => 'Correct-Horse-Battery-2',
-            'role' => 'super_admin',
+            'legacy_role' => 'super_admin',
         ], $attributes));
     }
 
@@ -58,7 +58,7 @@ class ProfileTest extends TestCase
             ->assertJsonPath('user.name', 'Super Admin')
             ->assertJsonPath('user.email', 'admin@example.test')
             ->assertJsonPath('user.role', 'super_admin')
-            ->assertJsonStructure(['user' => ['id', 'name', 'email', 'role', 'created_at']])
+            ->assertJsonStructure(['user' => ['id', 'name', 'email', 'role', 'roles', 'created_at']])
             ->assertJsonMissingPath('user.password');
     }
 
@@ -125,7 +125,7 @@ class ProfileTest extends TestCase
             ->assertJsonPath('user.role', 'super_admin');
 
         $admin->refresh();
-        $this->assertSame('super_admin', $admin->role);
+        $this->assertSame('super_admin', $admin->legacy_role);
         $this->assertTrue(Hash::check('Correct-Horse-Battery-2', $admin->password));
     }
 

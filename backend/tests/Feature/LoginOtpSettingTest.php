@@ -87,7 +87,7 @@ class LoginOtpSettingTest extends TestCase
         return User::factory()->create([
             'email' => fake()->unique()->safeEmail(),
             'password' => 'Correct-Horse-Battery-2',
-            'role' => 'super_admin',
+            'legacy_role' => 'super_admin',
         ]);
     }
 

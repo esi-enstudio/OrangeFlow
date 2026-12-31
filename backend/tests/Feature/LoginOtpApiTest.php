@@ -46,7 +46,7 @@ class LoginOtpApiTest extends TestCase
     {
         $member = User::factory()->create([
             'password' => 'Correct-Horse-Battery-2',
-            'role' => 'member',
+            'legacy_role' => 'member',
         ]);
         Mail::fake();
         $this->startCsrfSession();
@@ -75,7 +75,7 @@ class LoginOtpApiTest extends TestCase
     {
         $member = User::factory()->create([
             'password' => 'Correct-Horse-Battery-2',
-            'role' => 'member',
+            'legacy_role' => 'member',
         ]);
         Mail::fake();
         $this->startCsrfSession();
@@ -121,7 +121,7 @@ class LoginOtpApiTest extends TestCase
     {
         $member = User::factory()->create([
             'password' => 'Correct-Horse-Battery-2',
-            'role' => 'member',
+            'legacy_role' => 'member',
         ]);
         Mail::fake();
         $this->startCsrfSession();
@@ -173,7 +173,7 @@ class LoginOtpApiTest extends TestCase
     public function test_blocked_member_cannot_reuse_an_authenticated_session(): void
     {
         $member = User::factory()->create([
-            'role' => 'member',
+            'legacy_role' => 'member',
             'otp_failed_attempts' => 3,
             'otp_blocked_at' => now(),
         ]);
@@ -395,7 +395,7 @@ class LoginOtpApiTest extends TestCase
         return User::factory()->create([
             'email' => fake()->unique()->safeEmail(),
             'password' => 'Correct-Horse-Battery-2',
-            'role' => 'super_admin',
+            'legacy_role' => 'super_admin',
         ]);
     }
 

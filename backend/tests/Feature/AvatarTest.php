@@ -33,7 +33,7 @@ class AvatarTest extends TestCase
             'name' => 'Super Admin',
             'email' => 'admin@example.test',
             'password' => 'Correct-Horse-Battery-2',
-            'role' => 'super_admin',
+            'legacy_role' => 'super_admin',
         ], $attributes));
     }
 

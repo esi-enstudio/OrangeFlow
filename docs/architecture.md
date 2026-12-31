@@ -19,6 +19,15 @@
 - Redis backs cache, queue, and session. Do not switch to `file` or `database` drivers.
 - The frontend calls the API only through `NEXT_PUBLIC_API_URL` with `credentials: "include"` and `X-XSRF-TOKEN` on mutations.
 
+## House tenancy
+
+- A distribution House is represented by `App\Models\House` in the central `tenants` table; all Houses use the same PostgreSQL database.
+- User-to-House membership and House-scoped roles are stored in Spatie Teams' `house_user` pivot. Users may belong to multiple Houses; central super-admins remain unassigned.
+- The active House is selected in the authenticated session after validating the user's `house_user` membership and the House's active status. Never trust a request header or arbitrary route/body/query House ID to select the tenant.
+- `GET /api/house/context` returns the authenticated user's available active Houses and current selection. `PUT /api/house/context` changes selection only after membership validation.
+- House-specific routes must use `auth:sanctum` and `InitializeHouseTenancy`. Future House-owned Eloquent models must extend `App\Models\HouseOwnedModel`, which applies the active House global scope and rejects creates without House context.
+- Eloquent global scopes do not apply to the query builder, `DB::table`, or raw SQL. Add an explicit `house_id` predicate to every low-level query and tenant-aware validation query. Authorized central administration may bypass Eloquent scopes only after its authorization check.
+
 ## Backend layers (`backend/app/`)
 
 - `Http/Controllers/` — thin HTTP handlers; delegate non-trivial logic to services.

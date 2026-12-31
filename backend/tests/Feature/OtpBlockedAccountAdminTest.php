@@ -102,7 +102,7 @@ class OtpBlockedAccountAdminTest extends TestCase
     {
         return User::factory()->create([
             'password' => 'Correct-Horse-Battery-2',
-            'role' => 'member',
+            'legacy_role' => 'member',
             ...$attributes,
         ]);
     }
@@ -114,7 +114,7 @@ class OtpBlockedAccountAdminTest extends TestCase
     {
         return User::factory()->create([
             'password' => 'Correct-Horse-Battery-2',
-            'role' => 'super_admin',
+            'legacy_role' => 'super_admin',
             ...$attributes,
         ]);
     }

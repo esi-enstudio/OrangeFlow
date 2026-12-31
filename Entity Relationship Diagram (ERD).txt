@@ -1,0 +1,345 @@
+Entity Relationship Diagram (ERD)
+
+1. Distributor & House Management
+Distributor
+- একজন Distributor-এর অধীনে একাধিক House থাকতে পারে।
+- প্রতিটি House একটি নির্দিষ্ট Distributor-এর অধীনে থাকবে।
+- Distributor-এর নিজস্ব তথ্য সংরক্ষিত থাকবে।
+
+House
+প্রতিটি House-এর অধীনে নিম্নলিখিত মডিউলগুলো থাকবে:
+1. Users
+2. Employees
+3. Retailers
+4. Events & Campaign
+5. Target
+6. Commission
+7. Lifting
+8. BTS
+9. Product & Inventory
+10. Reports
+11. Sim Replacement
+12. SC Issue
+
+
+
+
+
+2. User & Employee
+Users
+- একটি House-এর অধীনে একাধিক User থাকতে পারবে।
+- প্রতিটি User নির্দিষ্ট House-এর সঙ্গে সম্পর্কিত থাকবে।
+- User-এর Login Credentials, Role, Permission এবং Account Status সংরক্ষিত থাকবে।
+Employees
+একটি House-এর অধীনে একাধিক Employee থাকবে।
+
+Employee-এর বিভিন্ন Designation হতে পারে:
+- Admin (Distributor)
+- Manager
+- Supervisor
+- RSO
+- BP
+- Accountant
+
+প্রতিটি Employee-এর নিজস্ব ব্যক্তিগত ও চাকরিসংক্রান্ত তথ্য থাকবে।
+যেমন:
+- Employee Name
+- Employee ID
+- Mobile Number
+- Address
+- Designation
+- Joining Date
+- Assigned House
+- Reporting Person
+- Employment Status
+
+Employee Hierarchy:
+- Admin: House-এর সম্পূর্ণ কার্যক্রম ।
+- Manager: House-এর সম্পূর্ণ কার্যক্রম পরিচালনা ও তদারকি করবে।
+- Supervisor: তার অধীনে থাকা RSO এবং BP-দের কার্যক্রম পরিচালনা করবে।
+- RSO: তার অধীনে থাকা Retailer-দের পরিচালনা করবে।
+- BP: নির্দিষ্ট RSO-এর অধীনে থাকা একটি Retailer Code-এ কাজ করবে।
+- Accountant: Product ও Stock Receiving এবং Inventory-সংক্রান্ত কার্যক্রম পরিচালনা করবে।
+
+3. Employee Hierarchy & Business Rules
+Manager
+- সম্পূর্ণ House পরিচালনা করবে।
+- House-এর সব ধরনের Report দেখতে পারবে।
+- House-এর সব Employee-এর কার্যক্রম দেখতে পারবে।
+- সম্পূর্ণ Stock দেখতে ও Manage করতে পারবে।
+- House-এর Target, Commission, Lifting এবং অন্যান্য কার্যক্রম তদারকি করবে।
+Supervisor
+- একজন Supervisor-এর অধীনে একাধিক RSO এবং BP থাকতে পারবে।
+- নিজের অধীনস্থ RSO ও BP-দের Report দেখতে পারবে।
+- নিজের অধীনস্থ Employee-দের Stock দেখতে পারবে।
+- তাদের Activation এবং Sales Performance পর্যবেক্ষণ করতে পারবে।
+RSO (Retail Sales Officer)
+- একজন RSO-এর অধীনে একাধিক Retailer থাকবে।
+- Retailer-দের সঙ্গে সম্পর্কিত Activation ও Sales কার্যক্রম পরিচালনা করবে।
+- Retailer-দের কাছে Product বিতরণ ও বিক্রয় করবে।
+- নিজের অধীনস্থ Retailer-দের Stock ও Performance দেখতে পারবে।
+- নিজের Activation Achievement এবং Report দেখতে পারবে।
+BP (Business Partner)
+- একজন BP নির্দিষ্ট একজন RSO-এর অধীনে কাজ করবে।
+- BP একটি নির্দিষ্ট Retailer Code ব্যবহার করে কাজ করবে।
+- BP-এর মাধ্যমে হওয়া SIM Activation সংশ্লিষ্ট RSO-এর Activation Achievement-এর সঙ্গে যুক্ত হবে না।
+- BP শুধুমাত্র SIM Activation করবে।
+- BP অন্য কোনো Product যেমন Scratch Card বা Device বিক্রি করবে না।
+- BP-এর Activation Achievement আলাদাভাবে হিসাব করতে হবে।
+Important Business Rule
+BP-এর Activation অবশ্যই আলাদা হিসেবে সংরক্ষণ করতে হবে। BP যে Retailer Code ব্যবহার করে কাজ করে, সেটি RSO-এর Retailer Management-এর সঙ্গে সম্পর্কিত হলেও BP-এর Activation RSO-এর Achievement-এ যোগ হবে না।
+4. Retailer Management
+- একটি House-এর অধীনে একাধিক Retailer থাকবে।
+- প্রতিটি Retailer নির্দিষ্ট একজন RSO-এর অধীনে থাকবে।
+- Retailer-এর নিজস্ব তথ্য সংরক্ষিত থাকবে।
+Retailer Categories
+Retailer-এর বিভিন্ন Category থাকবে। যেমন:
+- RBSP
+- BSP
+- DRC
+- অন্যান্য Category
+প্রতিটি Retailer-এর ক্ষেত্রে নিচের তথ্য সংরক্ষণ করতে হবে:
+- Retailer Code
+- Retailer Name
+- Mobile Number
+- Address
+- Retailer Category
+- Assigned RSO
+- Assigned House
+- Status
+Retailer Activation Business Rules
+- কিছু Retailer Category-এর Activation RSO-এর Achievement-এর মধ্যে গণনা হবে।
+- কিছু Retailer Category-এর Activation RSO-এর Achievement থেকে বাদ যাবে।
+- কোন Category-এর Activation Achievement-এ যুক্ত হবে এবং কোনটি বাদ যাবে, সেটি Configuration-এর মাধ্যমে নিয়ন্ত্রণ করতে হবে।
+5. Events & Campaign Management
+একটি House-এর অধীনে একাধিক Event ও Campaign থাকতে পারবে।
+
+উদাহরণ:
+- RSO GA Bonanza
+- BP GA Bonanza
+- C2C Campaign
+- অন্যান্য Special Campaign
+প্রতিটি Campaign-এর নিজস্ব তথ্য থাকবে:
+- Campaign Name
+- Campaign Type
+- Start Date
+- End Date
+- Target Criteria
+- Achievement Criteria
+- Applicable Employee Designation
+- Reward / Bonus
+- Campaign Status
+Campaign অনুযায়ী RSO, BP বা অন্যান্য Employee-এর Performance ও Achievement হিসাব করা যাবে।
+6. Target Management
+House-এর অধীনে বিভিন্ন Level-এ Monthly Target নির্ধারণ করা যাবে।
+
+Target-এর ধরন:
+- House Monthly Target
+- Supervisor Monthly Target
+- RSO Monthly Target
+- BP Monthly Target
+প্রতিটি Target-এর তথ্য:
+- Target Month
+- Target Year
+- Target Type
+- Assigned Employee
+- Target Quantity
+- Achievement
+- Remaining Target
+- Achievement Percentage
+Target বনাম Achievement Report তৈরি করা যাবে।
+7. Commission Management
+প্রতিটি House-এর অধীনে একাধিক ধরনের Commission থাকবে।
+
+Commission বিভিন্ন Level-এ প্রযোজ্য হতে পারে:
+- House
+- Manager
+- Supervisor
+- RSO
+- BP
+- Retailer
+প্রতিটি Commission-এর নিজস্ব Configuration থাকবে:
+- Commission Name
+- Commission Type
+- Applicable Product / Service
+- Applicable Employee / Retailer
+- Commission Rate
+- Commission Calculation Method
+- Effective Date
+- Expiry Date
+- Commission Status
+Commission Percentage অথবা নির্দিষ্ট Amount অনুযায়ী হিসাব করা যাবে।
+8. Lifting Management
+House কোম্পানি থেকে বিভিন্ন Product এবং iTopUp Balance ক্রয় বা Lifting করবে।
+
+Lifting-এর ধরন:
+1. Product Lifting
+2. iTopUp Balance Lifting
+প্রতিটি Lifting-এর তথ্য:
+- House
+- Lifting Date
+- Product / Service
+- Quantity
+- Unit Price
+- Total Amount
+- Payment Information
+- Reference Number
+- Received Status
+Lifting Workflow
+1. House কোম্পানি থেকে Product অথবা iTopUp Balance Lifting করবে।
+2. Product House-এ পৌঁছানোর পর Accountant Product Receive করবে।
+3. Received Product House-এর Main Stock-এ যুক্ত হবে।
+4. প্রয়োজন অনুযায়ী Accountant RSO-দের কাছে Stock Distribute করবে।
+5. RSO Retailer-দের কাছে Product বিক্রি বা বিতরণ করবে।
+6. প্রতিটি Stock Movement-এর হিসাব সংরক্ষিত থাকবে।
+Note: iTopUp Balance-এর জন্য Physical Product Stock-এর পরিবর্তে আলাদা Balance Ledger ও Transaction Tracking প্রয়োজন হবে।
+9. BTS Management
+BTS অর্থাৎ Base Transceiver Station বা Mobile Tower Management।
+- একটি House-এর অধীনে একাধিক BTS থাকতে পারবে।
+- প্রতিটি BTS-এর নিজস্ব তথ্য সংরক্ষিত থাকবে।
+BTS-এর তথ্য:
+- BTS Name
+- BTS Code
+- BTS Location
+- Address
+- Assigned House
+- Status
+- Related Coverage / Area
+BTS অনুযায়ী প্রয়োজনীয় Report ও Performance Analysis করা যাবে।
+10. Product & Inventory Management
+প্রতিটি House-এর অধীনে একাধিক Product Category থাকবে।
+Product Categories
+
+
+SIM
+
+উদাহরণ: MMST, MMSTS, MMSTR, MMSTC ইত্যাদি।
+
+
+
+
+Scratch Card
+
+উদাহরণ: SCV-29-45M-2D, SCV-39-55M-3D ইত্যাদি।
+
+
+
+
+Device
+
+উদাহরণ: Router, Handset ইত্যাদি।
+
+
+
+Product Item & Pricing
+প্রতিটি Category-এর অধীনে একাধিক Product Item থাকবে।
+
+প্রতিটি Item-এর আলাদা Pricing Information থাকবে:
+- MRP (Maximum Retail Price)
+- DD Lifting Price
+- Retailer Lifting Price
+প্রতিটি Product Item-এর তথ্য:
+- Product Name
+- Product Code
+- Product Category
+- MRP
+- DD Lifting Price
+- Retailer Lifting Price
+- Status
+প্রতিটি House-এর Stock আলাদাভাবে Track করতে হবে।
+Inventory Hierarchy
+Company
+
+Product & iTopUp Supplier
+
+House Main Stock
+
+Accountant receives lifting
+
+RSO Stock
+
+Accountant distributes stock
+
+Retailer
+
+RSO sells / distributes products
+
+
+প্রতিটি ধাপে নিচের তথ্য Track করতে হবে:
+- Stock Received
+- Stock Issued
+- Stock Sold
+- Stock Returned
+- Current Stock
+- Damaged Stock
+- Stock Balance
+11. Reports Management
+প্রতিটি House-এর অধীনে বিভিন্ন ধরনের Report থাকবে।
+Required Reports
+1. GA Report
+2. Live GA Report
+3. Recharge Report
+4. EV Secondary Report
+5. Live C2C Report
+6. Active LSO Report
+7. Active SSO Report
+8. Transaction Report
+9. SIM Issue Report
+SIM Issue Report
+SIM Issue Report-এর মাধ্যমে জানা যাবে:
+- কোন Retailer Code-এর অধীনে SIM Assign করা হয়েছে।
+- কোন RSO SIM Issue করেছে।
+- কোন Employee SIM গ্রহণ করেছে।
+- কোন SIM Product Item Issue হয়েছে।
+- কতগুলো SIM Issue হয়েছে।
+- Issue Date ও Time।
+- Retailer অনুযায়ী SIM Issue History।
+প্রতিটি Report House, Employee, RSO, Supervisor, Retailer এবং Date Range অনুযায়ী Filter করা যাবে। Role ও Permission অনুযায়ী Report Access নিয়ন্ত্রণ করতে হবে।
+12. Overall Entity Relationship Overview
+নিচের Relationship-গুলো পরবর্তী ERD-এর মূল ভিত্তি হবে।
+Parent Entity	Relationship	Child Entity
+Distributor	One-to-Many	Houses
+House	One-to-Many	Users
+House	One-to-Many	Employees
+House	One-to-Many	Retailers
+House	One-to-Many	Events / Campaigns
+House	One-to-Many	Targets
+House	One-to-Many	Commissions
+House	One-to-Many	Liftings
+House	One-to-Many	BTS
+House	One-to-Many	Product Categories
+House	One-to-Many	Reports
+Product Category	One-to-Many	Product Items
+Supervisor	One-to-Many	RSO / BP
+RSO	One-to-Many	Retailers
+RSO	One-to-Many	BP (Assigned)
+House	One-to-Many	Stock Transactions
+Accountant	One-to-Many	Stock Receiving / Distribution
+RSO	One-to-Many	Retailer Product Sales
+গুরুত্বপূর্ণ Design Considerations:
+- User এবং Employee আলাদা Entity হবে। কারণ একজন Employee-এর Login Account থাকতে পারে, আবার কোনো Employee-এর Login Account নাও থাকতে পারে।
+- Employee Hierarchy-তে Reporting Relationship রাখতে হবে।
+- Retailer Category অনুযায়ী Activation Achievement Inclusion/Exclusion Configurable হতে হবে।
+- BP Activation এবং RSO Activation আলাদাভাবে Track করতে হবে।
+- Product Pricing পরিবর্তনের History সংরক্ষণ করতে হবে।
+- Stock-এর প্রতিটি Movement-এর জন্য Audit Trail রাখতে হবে।
+- Raw Report Data এবং Processed Report Data-এর মধ্যে প্রয়োজন অনুযায়ী পৃথক Data Structure রাখতে হবে।
+এটি এখন পর্যন্ত তোমার দেওয়া Business Requirements-এর একটি সাজানো প্রাথমিক কাঠামো। পরবর্তী ধাপে এটিকে পূর্ণাঙ্গ ERD-তে রূপান্তর করার সময় প্রতিটি Entity-এর Primary Key, Foreign Key, Cardinality, Pivot Table এবং Business Constraints নির্ধারণ করতে হবে।
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+id, cluster, region, wh_region, code, name, district, email, address, lifting_date, latitude, longitude, bts_id, is_active, created_at, updated_at

@@ -10,7 +10,7 @@ class EnsureSuperAdmin
 {
     public function handle(Request $request, Closure $next): Response
     {
-        if ($request->user()?->role !== 'super_admin') {
+        if (! $request->user()?->isSuperAdmin()) {
             return response()->json(['message' => 'Forbidden.'], 403);
         }
 

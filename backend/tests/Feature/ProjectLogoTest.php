@@ -30,7 +30,7 @@ class ProjectLogoTest extends TestCase
             'name' => ucfirst($role),
             'email' => $email,
             'password' => 'Correct-Horse-Battery-2',
-            'role' => $role,
+            'legacy_role' => $role,
         ]);
     }
 
