@@ -31,6 +31,7 @@ import {
   EyeOffIcon,
   FolderIcon,
   PlusIcon,
+  SearchIcon,
   UploadIcon,
   UserIcon,
   UsersIcon,
@@ -51,6 +52,10 @@ import {
   uploadAdminUserAvatar,
   type AdminUser,
 } from "@/lib/user-management";
+import {
+  filterAdminUsers,
+  type UserStatusFilter,
+} from "@/lib/user-filters";
 import {
   createUserSchema,
   updateUserSchema,
@@ -106,6 +111,12 @@ function avatarErrorMessage(error: unknown): string {
   return getErrorMessage(error, "Unable to upload the photo. Please try again.");
 }
 
+const userStatusFilters: ReadonlyArray<{ value: UserStatusFilter; label: string }> = [
+  { value: "all", label: "All" },
+  { value: "active", label: "Active" },
+  { value: "inactive", label: "Inactive" },
+];
+
 export default function AdminUsersPage() {
   const router = useRouter();
   const [user, setUser] = useState<AuthUser | null>(() => peekSessionUser() ?? null);
@@ -113,6 +124,9 @@ export default function AdminUsersPage() {
     () => (peekSessionUser() ? "ready" : "checking"),
   );
   const [users, setUsers] = useState<AdminUser[]>([]);
+  const [userSearch, setUserSearch] = useState("");
+  const [userStatusFilter, setUserStatusFilter] = useState<UserStatusFilter>("all");
+  const [userHouseFilter, setUserHouseFilter] = useState("all");
   const [usersLoading, setUsersLoading] = useState(true);
   const [usersError, setUsersError] = useState("");
   const [pageError, setPageError] = useState("");
@@ -465,6 +479,32 @@ export default function AdminUsersPage() {
     statusBusyUserId !== null ||
     avatarBusy ||
     form.formState.isSubmitting;
+  const filteredUsers = filterAdminUsers(users, {
+    search: userSearch,
+    status: userStatusFilter,
+    houseId: userHouseFilter,
+  });
+  const userStatusCounts = {
+    all: users.length,
+    active: users.filter((listedUser) => listedUser.isActive).length,
+    inactive: users.filter((listedUser) => !listedUser.isActive).length,
+  };
+  const houseFilterOptions = Array.from(
+    new Map(
+      users.flatMap((listedUser) => listedUser.houses.map((house) => [house.id, house])),
+    ).values(),
+  ).sort((first, second) =>
+    first.name.localeCompare(second.name, undefined, { sensitivity: "base" }),
+  );
+  const hasUserFilters =
+    userSearch.trim().length > 0 ||
+    userStatusFilter !== "all" ||
+    userHouseFilter !== "all";
+  const clearUserFilters = () => {
+    setUserSearch("");
+    setUserStatusFilter("all");
+    setUserHouseFilter("all");
+  };
 
   return (
     <WorkspaceLayout
@@ -781,7 +821,88 @@ export default function AdminUsersPage() {
               </div>
             ) : (
               <div className="p-5">
-                <Table>
+                <div className="-mx-5 -mt-5 mb-5 space-y-4 border-b border-zinc-100 p-5 dark:border-zinc-800">
+                  <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(220px,0.55fr)]">
+                    <div className="group relative min-w-0">
+                      <SearchIcon
+                        aria-hidden="true"
+                        className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400 transition-colors group-focus-within:text-orange-600 dark:text-zinc-500 dark:group-focus-within:text-orange-400"
+                      />
+                      <Input
+                        type="search"
+                        value={userSearch}
+                        onChange={(event) => setUserSearch(event.currentTarget.value)}
+                        placeholder="Search by name or email…"
+                        aria-label="Search users by name or email"
+                        autoComplete="off"
+                        spellCheck={false}
+                        className="pl-9"
+                      />
+                    </div>
+                    <div>
+                      <select
+                        id="user-house-filter"
+                        aria-label="Filter users by House"
+                        value={userHouseFilter}
+                        onChange={(event) => setUserHouseFilter(event.currentTarget.value)}
+                        className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2.5 text-[1rem] text-zinc-900 outline-none transition focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                      >
+                        <option value="all">All Houses</option>
+                        {houseFilterOptions.map((house) => (
+                          <option key={house.id} value={house.id}>
+                            {house.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div
+                      className="flex flex-wrap gap-1.5"
+                      role="group"
+                      aria-label="Filter users by status"
+                    >
+                      {userStatusFilters.map((filter) => {
+                        const active = userStatusFilter === filter.value;
+                        return (
+                          <button
+                            key={filter.value}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => setUserStatusFilter(filter.value)}
+                            className={`rounded-md border px-2 py-1 text-[0.8462rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-600 ${
+                              active
+                                ? "border-orange-300 bg-orange-50 text-orange-700 dark:border-orange-700 dark:bg-orange-500/10 dark:text-orange-200"
+                                : "border-zinc-200 text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800"
+                            }`}
+                          >
+                            {filter.label} ({userStatusCounts[filter.value]})
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <p
+                        role="status"
+                        aria-live="polite"
+                        className="text-[0.8462rem] text-zinc-500 dark:text-zinc-400"
+                      >
+                        Showing {filteredUsers.length} of {users.length}{" "}
+                        {users.length === 1 ? "user" : "users"}
+                      </p>
+                      {hasUserFilters && (
+                        <Button
+                          variant="secondary"
+                          size="compact"
+                          onClick={clearUserFilters}
+                        >
+                          Clear filters
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                <Table className="whitespace-nowrap">
                   <TableHeader>
                     <TableRow>
                       <TableHead className="w-14">SL</TableHead>
@@ -794,7 +915,24 @@ export default function AdminUsersPage() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {users.map((listedUser, index) => (
+                    {filteredUsers.length === 0 ? (
+                      <TableRow>
+                        <TableCell
+                          colSpan={7}
+                          className="py-12 text-center text-[0.9231rem] text-zinc-500 dark:text-zinc-400"
+                        >
+                          <p>No users match your search or filters.</p>
+                          <Button
+                            variant="secondary"
+                            size="compact"
+                            onClick={clearUserFilters}
+                            className="mt-2"
+                          >
+                            Clear filters
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ) : filteredUsers.map((listedUser, index) => (
                       <TableRow key={listedUser.id}>
                         <TableCell className="text-[0.9231rem] tabular-nums text-zinc-500 dark:text-zinc-400">
                           {index + 1}
@@ -826,7 +964,7 @@ export default function AdminUsersPage() {
                           </div>
                         </TableCell>
                         <TableCell>
-                          <span className="break-all text-[0.9231rem]">
+                          <span className="text-[0.9231rem]">
                             {listedUser.email}
                           </span>
                         </TableCell>
@@ -841,7 +979,7 @@ export default function AdminUsersPage() {
                               Not assigned
                             </span>
                           ) : (
-                            <div className="flex flex-wrap gap-1.5">
+                            <div className="flex flex-nowrap gap-1.5">
                               {listedUser.houses.map((house) => (
                                 <Badge
                                   key={house.id}
@@ -861,7 +999,7 @@ export default function AdminUsersPage() {
                         <TableCell className="whitespace-nowrap">
                           {statusConfirmUserId === listedUser.id ? (
                             <div
-                              className="flex flex-wrap items-center justify-end gap-1.5"
+                              className="flex flex-nowrap items-center justify-end gap-1.5"
                               role="group"
                               aria-label={`Confirm deactivating ${listedUser.name}`}
                             >
@@ -889,7 +1027,7 @@ export default function AdminUsersPage() {
                             </div>
                           ) : deletingUserId === listedUser.id ? (
                             <div
-                              className="flex flex-wrap items-center justify-end gap-1.5"
+                              className="flex flex-nowrap items-center justify-end gap-1.5"
                               role="group"
                               aria-label={`Confirm deleting ${listedUser.name}`}
                             >
@@ -914,7 +1052,7 @@ export default function AdminUsersPage() {
                               </Button>
                             </div>
                           ) : (
-                            <div className="flex flex-wrap items-center justify-end gap-1.5">
+                            <div className="flex flex-nowrap items-center justify-end gap-1.5">
                               {listedUser.isActive ? (
                                 <Button
                                   variant="secondary"
