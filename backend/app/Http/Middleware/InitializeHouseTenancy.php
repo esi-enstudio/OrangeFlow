@@ -33,7 +33,12 @@ class InitializeHouseTenancy
             fn (House $house): bool => (string) $house->getKey() === (string) $activeHouseId,
         );
 
-        if ($house === null && $activeHouseId === null && $houses->count() === 1) {
+        if ($house === null && $activeHouseId !== null) {
+            $request->session()->forget('active_house_id');
+            $activeHouseId = null;
+        }
+
+        if ($house === null && $houses->count() === 1) {
             $house = $houses->first();
             $request->session()->put('active_house_id', $house->getKey());
         }

@@ -40,6 +40,10 @@ class AdminHouseMemberController extends Controller
         abort_if($user->isSuperAdmin(), 403, 'Central super-admin accounts cannot be House members.');
 
         DB::transaction(function () use ($house, $user): void {
+            if ($house->members()->whereKey($user->getKey())->exists()) {
+                return;
+            }
+
             $defaultRole = Role::query()->firstOrCreate([
                 'house_id' => $house->getTenantKey(),
                 'name' => 'member',

@@ -200,6 +200,43 @@ class HouseTenancyTest extends TestCase
         $this->assertNull(getPermissionsTeamId());
     }
 
+    public function test_house_middleware_replaces_a_stale_selection_with_the_sole_active_house(): void
+    {
+        $house = $this->house(['name' => 'Sole Active House']);
+        $member = $this->userInHouse($house);
+
+        Route::middleware(['web', InitializeHouseTenancy::class])->get('/__test/stale-house-context', function () {
+            return response()->json([
+                'house_id' => tenant()->getTenantKey(),
+            ]);
+        });
+
+        $this->actingAs($member)
+            ->withSession(['active_house_id' => 'removed-house-id'])
+            ->getJson('/__test/stale-house-context')
+            ->assertOk()
+            ->assertJsonPath('house_id', $house->id);
+
+        $this->assertSame($house->id, session('active_house_id'));
+    }
+
+    public function test_house_owned_records_expose_their_house_relationship(): void
+    {
+        Schema::create('house_scoped_records', function (Blueprint $table): void {
+            $table->id();
+            $table->string('house_id');
+            $table->string('name');
+            $table->timestamps();
+        });
+
+        $house = $this->house(['name' => 'Relation House']);
+        $record = $house->run(
+            fn (): HouseScopedRecord => HouseScopedRecord::create(['name' => 'Related record']),
+        );
+
+        $this->assertTrue($record->house->is($house));
+    }
+
     public function test_inactive_house_cannot_be_selected(): void
     {
         $house = $this->house(['name' => 'Inactive House']);

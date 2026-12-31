@@ -50,10 +50,24 @@ class AdminRoleController extends Controller
         $role = $this->houseRole($house, $role);
         $validated = $request->validated();
 
-        if (array_key_exists('name', $validated)) {
-            $role->name = $validated['name'];
-            $role->save();
-        }
+        abort_if(
+            $role->name === 'member'
+                && array_key_exists('name', $validated)
+                && $validated['name'] !== 'member',
+            422,
+            'The default member role cannot be renamed.',
+        );
+
+        DB::transaction(function () use ($role, $validated): void {
+            if (array_key_exists('name', $validated)) {
+                $role->name = $validated['name'];
+                $role->save();
+            }
+
+            if (array_key_exists('permission_ids', $validated)) {
+                $role->syncPermissions($this->permissions($validated['permission_ids']));
+            }
+        });
 
         return response()->json([
             'role' => $this->rolePayload($role->load('permissions:id,name')),
@@ -79,6 +93,11 @@ class AdminRoleController extends Controller
     {
         $role = $this->houseRole($house, $role);
         abort_if($role->name === 'member', 422, 'The default member role cannot be deleted.');
+        abort_if(
+            $role->users()->exists(),
+            422,
+            'A role assigned to House members cannot be deleted.',
+        );
 
         $role->delete();
 

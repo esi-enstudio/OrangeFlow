@@ -261,6 +261,127 @@ class HouseRolePermissionTest extends TestCase
         ]);
     }
 
+    public function test_role_assigned_to_a_member_cannot_be_deleted(): void
+    {
+        $house = $this->house('HOUSE-211', 'Assigned Role House');
+        $member = $this->member();
+        $this->actingAs($this->superAdmin());
+
+        $roleId = $this->postJson("/api/admin/houses/{$house->getKey()}/roles", [
+            'name' => 'Editor',
+            'permission_ids' => [],
+        ])->assertCreated()->json('role.id');
+
+        $this->putJson("/api/admin/houses/{$house->getKey()}/members/{$member->id}")->assertOk();
+        $this->putJson("/api/admin/houses/{$house->getKey()}/members/{$member->id}/access", [
+            'role_ids' => [$roleId],
+            'permission_ids' => [],
+        ])->assertOk();
+
+        $this->deleteJson("/api/admin/houses/{$house->getKey()}/roles/{$roleId}")
+            ->assertUnprocessable();
+
+        $this->assertDatabaseHas('roles', ['id' => $roleId]);
+        $this->assertDatabaseHas('house_user', [
+            'user_id' => $member->id,
+            'house_id' => $house->getKey(),
+            'role_id' => $roleId,
+            'model_type' => User::class,
+        ]);
+    }
+
+    public function test_default_member_role_cannot_be_renamed(): void
+    {
+        $house = $this->house('HOUSE-212', 'Default Role House');
+        $member = $this->member();
+        $this->actingAs($this->superAdmin());
+
+        $this->putJson("/api/admin/houses/{$house->getKey()}/members/{$member->id}")->assertOk();
+        $memberRoleId = Role::query()
+            ->where('house_id', $house->getKey())
+            ->where('name', 'member')
+            ->where('guard_name', 'web')
+            ->value('id');
+
+        $this->patchJson("/api/admin/houses/{$house->getKey()}/roles/{$memberRoleId}", [
+            'name' => 'Owner',
+        ])->assertUnprocessable();
+
+        $this->assertDatabaseHas('roles', [
+            'id' => $memberRoleId,
+            'name' => 'member',
+        ]);
+    }
+
+    public function test_house_role_update_can_synchronize_permissions(): void
+    {
+        $house = $this->house('HOUSE-213', 'Role Update House');
+        $this->actingAs($this->superAdmin());
+
+        $readPermissionId = $this->postJson('/api/admin/permissions', [
+            'name' => 'reports.read',
+        ])->assertCreated()->json('permission.id');
+        $exportPermissionId = $this->postJson('/api/admin/permissions', [
+            'name' => 'reports.export',
+        ])->assertCreated()->json('permission.id');
+        $roleId = $this->postJson("/api/admin/houses/{$house->getKey()}/roles", [
+            'name' => 'Reporter',
+            'permission_ids' => [$readPermissionId],
+        ])->assertCreated()->json('role.id');
+
+        $this->patchJson("/api/admin/houses/{$house->getKey()}/roles/{$roleId}", [
+            'name' => 'Report Viewer',
+            'permission_ids' => [$exportPermissionId],
+        ])
+            ->assertOk()
+            ->assertJsonPath('role.name', 'Report Viewer')
+            ->assertJsonPath('role.permissions.0.name', 'reports.export');
+
+        $this->assertDatabaseMissing('role_has_permissions', [
+            'role_id' => $roleId,
+            'permission_id' => $readPermissionId,
+        ]);
+        $this->assertDatabaseHas('role_has_permissions', [
+            'role_id' => $roleId,
+            'permission_id' => $exportPermissionId,
+        ]);
+    }
+
+    public function test_assigning_an_existing_member_keeps_their_custom_roles(): void
+    {
+        $house = $this->house('HOUSE-214', 'Assign House');
+        $member = $this->member();
+        $this->actingAs($this->superAdmin());
+        $roleId = $this->postJson("/api/admin/houses/{$house->getKey()}/roles", [
+            'name' => 'Editor',
+            'permission_ids' => [],
+        ])->assertCreated()->json('role.id');
+
+        $this->putJson("/api/admin/houses/{$house->getKey()}/members/{$member->id}")->assertOk();
+        $this->putJson("/api/admin/houses/{$house->getKey()}/members/{$member->id}/access", [
+            'role_ids' => [$roleId],
+            'permission_ids' => [],
+        ])->assertOk();
+
+        $this->putJson("/api/admin/houses/{$house->getKey()}/members/{$member->id}")
+            ->assertOk()
+            ->assertJsonPath('member.roles', ['Editor']);
+
+        $this->assertDatabaseCount('house_user', 1);
+    }
+
+    public function test_house_model_exposes_its_roles_relationship(): void
+    {
+        $house = $this->house('HOUSE-215', 'Role Relation House');
+        Role::create([
+            'house_id' => $house->getKey(),
+            'name' => 'Auditor',
+            'guard_name' => 'web',
+        ]);
+
+        $this->assertSame(['Auditor'], $house->roles()->pluck('name')->all());
+    }
+
     public function test_regular_member_cannot_manage_house_roles_or_permissions(): void
     {
         $house = $this->house('HOUSE-207', 'Protected House');

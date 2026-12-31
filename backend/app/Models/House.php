@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Spatie\Permission\Models\Role;
 use Stancl\Tenancy\Database\Models\Tenant;
 
 class House extends Tenant
@@ -12,6 +14,11 @@ class House extends Tenant
         return $this->belongsToMany(User::class, 'house_user', 'house_id', 'user_id')
             ->wherePivot('model_type', User::class)
             ->distinct();
+    }
+
+    public function roles(): HasMany
+    {
+        return $this->hasMany(Role::class, 'house_id', 'id');
     }
 
     public static function getCustomColumns(): array

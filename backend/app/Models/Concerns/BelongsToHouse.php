@@ -2,12 +2,19 @@
 
 namespace App\Models\Concerns;
 
+use App\Models\House;
 use App\Models\Scopes\HouseScope;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 trait BelongsToHouse
 {
+    public function house(): BelongsTo
+    {
+        return $this->belongsTo(House::class, 'house_id', 'id');
+    }
+
     protected static function bootBelongsToHouse(): void
     {
         static::addGlobalScope(new HouseScope);
