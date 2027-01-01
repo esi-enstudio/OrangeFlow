@@ -18,11 +18,62 @@ class SquareImageProcessor
         $source = $this->fixOrientation($this->readImage($file), $file);
         $square = $this->squareThumbnail($source, $maxDimension, $exactDimensions);
 
-        try {
-            return $this->encodeWebp($square);
-        } finally {
-            imagedestroy($square);
+        return $this->encodeWebp($square);
+    }
+
+    public function toWebpPreservingAspect(
+        UploadedFile $file,
+        int $maxDimension,
+    ): string {
+        $source = $this->fixOrientation($this->readImage($file), $file);
+
+        return $this->encodeWebp(
+            $this->fitWithinBox($source, $maxDimension),
+        );
+    }
+
+    private function fitWithinBox(GdImage $image, int $maxDimension): GdImage
+    {
+        $width = imagesx($image);
+        $height = imagesy($image);
+
+        if ($width < 1 || $height < 1 || $maxDimension < 1) {
+            throw new RuntimeException('The uploaded image has invalid dimensions.');
         }
+
+        $scale = min(1.0, $maxDimension / max($width, $height));
+        $targetWidth = max(1, (int) round($width * $scale));
+        $targetHeight = max(1, (int) round($height * $scale));
+
+        $canvas = imagecreatetruecolor($targetWidth, $targetHeight);
+
+        if (! $canvas instanceof GdImage) {
+            throw new RuntimeException('Unable to process the uploaded image.');
+        }
+
+        imagealphablending($canvas, false);
+        imagesavealpha($canvas, true);
+        $transparent = imagecolorallocatealpha($canvas, 0, 0, 0, 127);
+        imagefill($canvas, 0, 0, $transparent);
+
+        $copied = imagecopyresampled(
+            $canvas,
+            $image,
+            0,
+            0,
+            0,
+            0,
+            $targetWidth,
+            $targetHeight,
+            $width,
+            $height,
+        );
+
+        if (! $copied) {
+            throw new RuntimeException('Unable to process the uploaded image.');
+        }
+
+        return $canvas;
     }
 
     private function readImage(UploadedFile $file): GdImage
@@ -73,8 +124,6 @@ class SquareImageProcessor
         $rotated = imagerotate($image, $angle, 0);
 
         if ($rotated instanceof GdImage) {
-            imagedestroy($image);
-
             return $rotated;
         }
 
@@ -94,14 +143,12 @@ class SquareImageProcessor
         $target = $exactDimensions ? $maxDimension : min($size, $maxDimension);
 
         if ($size < 1 || $target < 1) {
-            imagedestroy($image);
             throw new RuntimeException('The uploaded image has invalid dimensions.');
         }
 
         $canvas = imagecreatetruecolor($target, $target);
 
         if (! $canvas instanceof GdImage) {
-            imagedestroy($image);
             throw new RuntimeException('Unable to process the uploaded image.');
         }
 
@@ -123,10 +170,7 @@ class SquareImageProcessor
             $size,
         );
 
-        imagedestroy($image);
-
         if (! $copied) {
-            imagedestroy($canvas);
             throw new RuntimeException('Unable to process the uploaded image.');
         }
 

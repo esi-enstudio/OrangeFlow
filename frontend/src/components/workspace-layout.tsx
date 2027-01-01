@@ -9,6 +9,8 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { Badge, TenantSwitcher } from "@/components/ui";
 import {
   BellIcon,
+  CalendarIcon,
+  CheckCircleIcon,
   ChevronRightIcon,
   DashboardIcon,
   FolderIcon,
@@ -16,6 +18,7 @@ import {
   MenuIcon,
   SearchIcon,
   SlidersIcon,
+  TrendUpIcon,
   UserIcon,
   UsersIcon,
   XIcon,
@@ -34,7 +37,13 @@ export type WorkspaceSection =
   | "Settings"
   | "Profile"
   | "Users"
-  | "Houses";
+  | "Houses"
+  | "Plans"
+  | "Billing"
+  | "Payments"
+  | "Subscription"
+  | "Payment Verification"
+  | "Payment Methods";
 
 type NavItem = {
   name: WorkspaceSection;
@@ -45,7 +54,12 @@ type NavItem = {
 const navSections: ReadonlyArray<{ label: string; items: readonly NavItem[] }> = [
   {
     label: "Workspace",
-    items: [{ name: "Dashboard", icon: DashboardIcon }],
+    items: [
+      { name: "Dashboard", icon: DashboardIcon },
+      { name: "Billing", icon: TrendUpIcon, href: "/billing/plans" },
+      { name: "Payments", icon: TrendUpIcon, href: "/billing/payments" },
+      { name: "Subscription", icon: CalendarIcon, href: "/billing/subscription" },
+    ],
   },
   {
     label: "Account",
@@ -59,6 +73,17 @@ const navSections: ReadonlyArray<{ label: string; items: readonly NavItem[] }> =
     items: [
       { name: "Users", icon: UsersIcon, href: "/admin/users" },
       { name: "Houses", icon: FolderIcon, href: "/admin/houses" },
+      { name: "Plans", icon: TrendUpIcon, href: "/admin/plans" },
+      {
+        name: "Payment Verification",
+        icon: CheckCircleIcon,
+        href: "/admin/payments",
+      },
+      {
+        name: "Payment Methods",
+        icon: TrendUpIcon,
+        href: "/admin/payment-methods",
+      },
     ],
   },
 ];
@@ -245,7 +270,21 @@ export function WorkspaceLayout({
 
         <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
           {navSections
-            .filter((section) => user.role === "super_admin" || section.label !== "Administration")
+            .map((section) => ({
+              ...section,
+              items: section.items.filter((item) =>
+                item.name === "Billing" ||
+                item.name === "Payments" ||
+                item.name === "Subscription"
+                  ? user.role !== "super_admin"
+                  : true,
+              ),
+            }))
+            .filter(
+              (section) =>
+                section.items.length > 0 &&
+                (user.role === "super_admin" || section.label !== "Administration"),
+            )
             .map((section) => (
             <div key={section.label}>
               <p className="px-3 pb-2 text-[0.7692rem] font-semibold uppercase tracking-[0.08em] text-zinc-400 dark:text-zinc-500">

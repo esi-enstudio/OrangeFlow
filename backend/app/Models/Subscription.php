@@ -1,0 +1,321 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\SubscriptionStatus;
+use App\Models\Concerns\BelongsToHouse;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
+use LogicException;
+
+#[Fillable([
+    'house_id',
+    'subscription_order_id',
+    'plan_id',
+    'plan_price_id',
+    'status',
+    'billing_cycle',
+    'duration_days',
+    'currency',
+    'start_date',
+    'end_date',
+    'activated_at',
+    'cancelled_at',
+    'plan_snapshot',
+    'price_snapshot',
+])]
+class Subscription extends Model
+{
+    use BelongsToHouse;
+
+    /**
+     * Internal flag that lets the controlled renewal flow update the subscription
+     * period and reactivate an expired subscription while normal writes stay blocked.
+     */
+    private bool $renewalMutation = false;
+
+    /**
+     * Identity, plan, date, and snapshot fields that can never change after creation.
+     */
+    private const array IMMUTABLE_FIELDS = [
+        'house_id',
+        'subscription_order_id',
+        'plan_id',
+        'plan_price_id',
+        'billing_cycle',
+        'duration_days',
+        'currency',
+        'start_date',
+        'end_date',
+        'activated_at',
+        'plan_snapshot',
+        'price_snapshot',
+    ];
+
+    protected $attributes = [
+        'status' => 'pending',
+        'currency' => 'BDT',
+    ];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'status' => SubscriptionStatus::class,
+            'duration_days' => 'integer',
+            'start_date' => 'date',
+            'end_date' => 'date',
+            'activated_at' => 'datetime',
+            'cancelled_at' => 'datetime',
+            'plan_snapshot' => 'array',
+            'price_snapshot' => 'array',
+        ];
+    }
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $subscription): void {
+            if ($subscription->status === null) {
+                $subscription->status = SubscriptionStatus::Pending;
+            }
+        });
+
+        static::updating(function (self $subscription): void {
+            $originalStatus = $subscription->getRawOriginal('status');
+            $currentStatus = $originalStatus instanceof SubscriptionStatus
+                ? $originalStatus
+                : ($originalStatus !== null ? SubscriptionStatus::from((string) $originalStatus) : null);
+
+            if (! $subscription->renewalMutation) {
+                if ($currentStatus !== null && $currentStatus->isTerminal()) {
+                    throw new LogicException(
+                        "Subscriptions with status {$currentStatus->value} cannot be modified.",
+                    );
+                }
+
+                if ($subscription->isDirty(self::IMMUTABLE_FIELDS)) {
+                    throw new LogicException(
+                        'Subscription plan, dates, and price snapshots are immutable.',
+                    );
+                }
+
+                if ($subscription->isDirty('status') && $currentStatus !== null) {
+                    $target = $subscription->status instanceof SubscriptionStatus
+                        ? $subscription->status
+                        : SubscriptionStatus::from((string) $subscription->status);
+
+                    if (! $currentStatus->canTransitionTo($target)) {
+                        throw new LogicException(
+                            "Subscription status cannot transition from {$currentStatus->value} to {$target->value}.",
+                        );
+                    }
+                }
+            }
+        });
+
+        static::deleting(function (): never {
+            throw new LogicException('Subscriptions cannot be deleted.');
+        });
+    }
+
+    public function statusEnum(): SubscriptionStatus
+    {
+        return $this->status instanceof SubscriptionStatus
+            ? $this->status
+            : SubscriptionStatus::from((string) $this->status);
+    }
+
+    /**
+     * Controlled renewal update: extends an active subscription from the day
+     * after its current end date, or restarts an expired subscription from the
+     * supplied new start date.
+     */
+    public function applyRenewalPeriod(
+        ?string $startDate,
+        string $endDate,
+        ?\DateTimeInterface $activatedAt = null,
+    ): bool {
+        $current = $this->statusEnum();
+
+        if (! in_array($current, [
+            SubscriptionStatus::Active,
+            SubscriptionStatus::Trialing,
+            SubscriptionStatus::Expired,
+        ], true)) {
+            throw new LogicException(
+                "Subscriptions with status {$current->value} cannot be renewed.",
+            );
+        }
+
+        $effectiveStart = $startDate ?? $this->start_date?->format('Y-m-d');
+
+        if ($effectiveStart === null || Carbon::parse($endDate)->lt(Carbon::parse($effectiveStart))) {
+            throw new LogicException('A renewal period must end on or after its start date.');
+        }
+
+        $this->renewalMutation = true;
+
+        try {
+            if ($startDate !== null) {
+                $this->start_date = $startDate;
+            }
+
+            $this->end_date = $endDate;
+            $this->status = SubscriptionStatus::Active;
+            $this->cancelled_at = null;
+
+            if ($activatedAt !== null) {
+                $this->activated_at = $activatedAt;
+            }
+
+            return $this->save();
+        } finally {
+            $this->renewalMutation = false;
+        }
+    }
+
+    public function hasAccess(): bool
+    {
+        if (! $this->statusEnum()->grantsAccess() || $this->end_date === null) {
+            return false;
+        }
+
+        return now()->startOfDay()->lessThanOrEqualTo($this->end_date->copy()->startOfDay());
+    }
+
+    public function remainingDays(): int
+    {
+        if ($this->end_date === null) {
+            return 0;
+        }
+
+        $days = (int) now()->startOfDay()->diffInDays(
+            $this->end_date->copy()->startOfDay(),
+            false,
+        ) + 1;
+
+        return max(0, $days);
+    }
+
+    /**
+     * Features frozen in the plan snapshot at activation time.
+     *
+     * @return array<int, array{id: mixed, name: mixed, slug: mixed, description: mixed}>
+     */
+    public function features(): array
+    {
+        $features = $this->plan_snapshot['features'] ?? [];
+
+        if (! is_array($features)) {
+            return [];
+        }
+
+        return array_values(array_map(
+            static fn (mixed $feature): array => [
+                'id' => is_array($feature) ? ($feature['id'] ?? null) : null,
+                'name' => is_array($feature) ? ($feature['name'] ?? null) : null,
+                'slug' => is_array($feature) ? ($feature['slug'] ?? null) : null,
+                'description' => is_array($feature) ? ($feature['description'] ?? null) : null,
+            ],
+            $features,
+        ));
+    }
+
+    /**
+     * @return array<int, array{id: mixed, name: mixed, slug: mixed, description: mixed}>
+     */
+    public function availableFeatures(): array
+    {
+        return $this->hasAccess() ? $this->features() : [];
+    }
+
+    /**
+     * @return array<string, int|null>
+     */
+    public function limits(): array
+    {
+        $limits = $this->plan_snapshot['limits'] ?? [];
+
+        if (! is_array($limits)) {
+            return [];
+        }
+
+        $normalized = [];
+
+        foreach ($limits as $key => $value) {
+            if (! is_string($key)) {
+                continue;
+            }
+
+            $normalized[$key] = $value === null ? null : (int) $value;
+        }
+
+        return $normalized;
+    }
+
+    public function hasFeature(string $slug): bool
+    {
+        $needle = strtolower(trim($slug));
+
+        foreach ($this->features() as $feature) {
+            if (is_string($feature['slug']) && strtolower($feature['slug']) === $needle) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function featureSlugs(): array
+    {
+        $slugs = [];
+
+        foreach ($this->features() as $feature) {
+            if (is_string($feature['slug']) && $feature['slug'] !== '') {
+                $slugs[] = $feature['slug'];
+            }
+        }
+
+        return $slugs;
+    }
+
+    /**
+     * @return HasMany<SubscriptionRenewal, $this>
+     */
+    public function renewals(): HasMany
+    {
+        return $this->hasMany(SubscriptionRenewal::class);
+    }
+
+    /**
+     * @return BelongsTo<SubscriptionOrder, $this>
+     */
+    public function order(): BelongsTo
+    {
+        return $this->belongsTo(SubscriptionOrder::class, 'subscription_order_id');
+    }
+
+    /**
+     * @return BelongsTo<Plan, $this>
+     */
+    public function plan(): BelongsTo
+    {
+        return $this->belongsTo(Plan::class);
+    }
+
+    /**
+     * @return BelongsTo<PlanPrice, $this>
+     */
+    public function planPrice(): BelongsTo
+    {
+        return $this->belongsTo(PlanPrice::class);
+    }
+}

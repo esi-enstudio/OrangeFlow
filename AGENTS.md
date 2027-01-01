@@ -148,4 +148,5 @@ Superpowers skills are installed in `.agents/skills/` and `.claude/skills/`, tra
 - Read existing files before you edit them.
 - Keep changes small and focused on the request.
 - Run the smallest check that covers the change (compile, typecheck, lint, focused test).
+- If the local database has no data for the flow being tested, create dummy data in the local development database and test the real flow end-to-end. Never commit demo credentials or production data.
 - Report what you checked and what you could not check.

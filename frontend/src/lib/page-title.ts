@@ -5,6 +5,14 @@ const pageTitles: Record<string, string> = {
   "/logout": "Logout",
   "/password-reset": "Password Reset",
   "/settings": "Settings",
+  "/billing/plans": "Plans & Billing",
+  "/billing/checkout": "Checkout",
+  "/billing/payments": "Payments",
+  "/billing/subscription": "Subscription",
+  "/billing/renewal": "Renew subscription",
+  "/billing/payments/submit": "Submit Payment",
+  "/admin/payments": "Payment Verification",
+  "/admin/payment-methods": "Payment Methods",
 };
 
 export function getPageTitle(pathname: string): string {

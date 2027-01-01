@@ -29,6 +29,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Payment Logo Disk
+    |--------------------------------------------------------------------------
+    |
+    | Payment method logos are public brand assets stored under the
+    | "payment-methods" directory. Payment proofs never use this disk.
+    |
+    */
+
+    'payment_logo_disk' => env('PAYMENT_LOGO_DISK', 'public'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Filesystem Disks
     |--------------------------------------------------------------------------
     |

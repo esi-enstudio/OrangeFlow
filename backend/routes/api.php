@@ -1,18 +1,31 @@
 <?php
 
+use App\Http\Controllers\AdminCouponController;
+use App\Http\Controllers\AdminFeatureController;
 use App\Http\Controllers\AdminHouseController;
 use App\Http\Controllers\AdminHouseMemberController;
+use App\Http\Controllers\AdminPaymentController;
+use App\Http\Controllers\AdminPaymentMethodController;
 use App\Http\Controllers\AdminPermissionController;
+use App\Http\Controllers\AdminPlanController;
 use App\Http\Controllers\AdminRoleController;
 use App\Http\Controllers\AdminUserController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\HouseContextController;
+use App\Http\Controllers\HousePaymentMethodController;
+use App\Http\Controllers\HouseSubscriptionController;
+use App\Http\Controllers\OrderController;
 use App\Http\Controllers\OtpBlockedAccountController;
+use App\Http\Controllers\PaymentSubmissionController;
+use App\Http\Controllers\PlanController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ProjectLogoController;
+use App\Http\Controllers\RenewalController;
 use App\Http\Middleware\EnsureOtpAccountNotBlocked;
 use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Middleware\EnsureUserIsActive;
+use App\Http\Middleware\InitializeHouseTenancy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
@@ -27,12 +40,80 @@ Route::get('/health', function () {
 Route::get('/branding', [ProjectLogoController::class, 'show'])
     ->middleware('throttle:120,1,branding');
 
+Route::middleware('throttle:120,1,plans')->group(function () {
+    Route::get('/plans', [PlanController::class, 'index']);
+    Route::get('/plans/{plan:slug}', [PlanController::class, 'show']);
+});
+
 Route::middleware(['auth:sanctum', EnsureUserIsActive::class, EnsureOtpAccountNotBlocked::class, 'throttle:60,1,house-context'])
     ->prefix('house/context')
     ->group(function () {
         Route::get('/', [HouseContextController::class, 'show']);
         Route::put('/', [HouseContextController::class, 'update']);
     });
+
+Route::middleware([
+    'auth:sanctum',
+    EnsureUserIsActive::class,
+    EnsureOtpAccountNotBlocked::class,
+    InitializeHouseTenancy::class,
+])->prefix('house')->group(function () {
+    Route::middleware('can:plans.view')->group(function () {
+        Route::get('/plans', [PlanController::class, 'index'])
+            ->middleware('throttle:60,1,house-plans');
+        Route::post('/checkout/preview', [CheckoutController::class, 'preview'])
+            ->middleware('throttle:60,1,house-checkout-preview');
+        Route::post('/checkout/confirm', [CheckoutController::class, 'confirm'])
+            ->middleware('throttle:20,1,house-checkout-confirm');
+    });
+
+    Route::middleware('can:orders.view')->group(function () {
+        Route::get('/orders', [OrderController::class, 'index'])
+            ->middleware('throttle:60,1,house-orders');
+        Route::get('/orders/{order}', [OrderController::class, 'show'])
+            ->whereNumber('order')
+            ->middleware('throttle:60,1,house-orders');
+    });
+
+    Route::post('/orders/{order}/cancel', [OrderController::class, 'cancel'])
+        ->whereNumber('order')
+        ->middleware(['can:orders.cancel', 'throttle:20,1,house-order-cancel']);
+
+    Route::middleware('can:payments.view')->group(function () {
+        Route::get('/payment-methods', [HousePaymentMethodController::class, 'index'])
+            ->middleware('throttle:60,1,house-payment-methods');
+        Route::get('/payments', [PaymentSubmissionController::class, 'index'])
+            ->middleware('throttle:60,1,house-payments');
+        Route::get('/payments/{payment}', [PaymentSubmissionController::class, 'show'])
+            ->whereNumber('payment')
+            ->middleware('throttle:60,1,house-payments');
+        Route::get('/payments/{payment}/proof', [PaymentSubmissionController::class, 'proof'])
+            ->whereNumber('payment')
+            ->middleware('throttle:30,1,house-payment-proof');
+    });
+
+    Route::post('/orders/{order}/payments', [PaymentSubmissionController::class, 'store'])
+        ->whereNumber('order')
+        ->middleware(['can:payments.submit', 'throttle:10,1,house-payment-submit']);
+
+    Route::middleware('can:subscriptions.view')->group(function () {
+        Route::get('/subscription', [HouseSubscriptionController::class, 'show'])
+            ->middleware('throttle:60,1,house-subscription');
+        Route::get('/features', [HouseSubscriptionController::class, 'features'])
+            ->middleware(['subscription.active', 'throttle:60,1,house-feature-access']);
+        Route::get('/features/{feature}', [HouseSubscriptionController::class, 'feature'])
+            ->where('feature', '[a-z0-9-]{1,100}')
+            ->middleware(['subscription.feature', 'throttle:60,1,house-feature-access']);
+        Route::get('/renewals', [RenewalController::class, 'index'])
+            ->middleware('throttle:60,1,house-renewals');
+        Route::post('/subscriptions/{subscription}/renewal/preview', [RenewalController::class, 'preview'])
+            ->whereNumber('subscription')
+            ->middleware('throttle:60,1,house-renewal-preview');
+        Route::post('/subscriptions/{subscription}/renewal/confirm', [RenewalController::class, 'confirm'])
+            ->whereNumber('subscription')
+            ->middleware('throttle:20,1,house-renewal-confirm');
+    });
+});
 
 Route::prefix('auth')->group(function () {
     Route::get('/session', function (Request $request) {
@@ -117,4 +198,44 @@ Route::middleware([
     Route::get('/blocked-users', [OtpBlockedAccountController::class, 'index']);
     Route::post('/users/{user}/unblock', [OtpBlockedAccountController::class, 'unblock']);
     Route::post('/project-logo', [ProjectLogoController::class, 'store'])->middleware('throttle:5,1,admin-project-logo');
+    Route::get('/plans', [AdminPlanController::class, 'index']);
+    Route::post('/plans', [AdminPlanController::class, 'store'])->middleware('throttle:30,1,admin-plans');
+    Route::get('/plans/{plan}', [AdminPlanController::class, 'show']);
+    Route::patch('/plans/{plan}', [AdminPlanController::class, 'update'])->middleware('throttle:30,1,admin-plans');
+    Route::delete('/plans/{plan}', [AdminPlanController::class, 'destroy'])->middleware('throttle:30,1,admin-plans');
+    Route::get('/features', [AdminFeatureController::class, 'index']);
+    Route::post('/features', [AdminFeatureController::class, 'store'])->middleware('throttle:30,1,admin-features');
+    Route::get('/coupons', [AdminCouponController::class, 'index']);
+    Route::post('/coupons', [AdminCouponController::class, 'store'])->middleware('throttle:30,1,admin-coupons');
+    Route::patch('/coupons/{coupon}', [AdminCouponController::class, 'update'])->middleware('throttle:30,1,admin-coupons');
+    Route::get('/payment-methods', [AdminPaymentMethodController::class, 'index']);
+    Route::post('/payment-methods', [AdminPaymentMethodController::class, 'store'])
+        ->middleware('throttle:30,1,admin-payment-methods');
+    Route::get('/payment-methods/{paymentMethod}', [AdminPaymentMethodController::class, 'show'])
+        ->whereNumber('paymentMethod');
+    Route::patch('/payment-methods/{paymentMethod}', [AdminPaymentMethodController::class, 'update'])
+        ->whereNumber('paymentMethod')
+        ->middleware('throttle:30,1,admin-payment-methods');
+    Route::post('/payment-methods/{paymentMethod}/logo', [AdminPaymentMethodController::class, 'updateLogo'])
+        ->whereNumber('paymentMethod')
+        ->middleware('throttle:10,1,admin-payment-method-logo');
+    Route::delete('/payment-methods/{paymentMethod}/logo', [AdminPaymentMethodController::class, 'destroyLogo'])
+        ->whereNumber('paymentMethod')
+        ->middleware('throttle:10,1,admin-payment-method-logo');
+    Route::get('/payments/summary', [AdminPaymentController::class, 'summary'])
+        ->middleware('throttle:60,1,admin-payments');
+    Route::get('/payments', [AdminPaymentController::class, 'index'])
+        ->middleware('throttle:60,1,admin-payments');
+    Route::get('/payments/{payment}', [AdminPaymentController::class, 'show'])
+        ->whereNumber('payment')
+        ->middleware('throttle:60,1,admin-payments');
+    Route::get('/payments/{payment}/proof', [AdminPaymentController::class, 'proof'])
+        ->whereNumber('payment')
+        ->middleware('throttle:30,1,admin-payment-proof');
+    Route::post('/payments/{payment}/approve', [AdminPaymentController::class, 'approve'])
+        ->whereNumber('payment')
+        ->middleware('throttle:20,1,admin-payment-verify');
+    Route::post('/payments/{payment}/reject', [AdminPaymentController::class, 'reject'])
+        ->whereNumber('payment')
+        ->middleware('throttle:20,1,admin-payment-verify');
 });
