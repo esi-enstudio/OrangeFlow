@@ -408,7 +408,7 @@ class PaymentVerificationTest extends TestCase
                 && $event->payment->status === PaymentStatus::Rejected,
         );
         Event::assertNotDispatched(PaymentApproved::class);
-        $this->assertDatabaseCount('notifications', 0);
+        $this->assertDatabaseCount('notifications', 2);
 
         $this->actingAs($superAdmin)
             ->postJson("/api/admin/payments/{$paymentId}/reject", ['rejection_reason' => 'Again'])

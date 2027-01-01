@@ -18,6 +18,7 @@ use App\Http\Controllers\HouseContextController;
 use App\Http\Controllers\HousePaymentMethodController;
 use App\Http\Controllers\HouseSubscriptionController;
 use App\Http\Controllers\InvoiceController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\OtpBlockedAccountController;
 use App\Http\Controllers\PaymentSubmissionController;
@@ -62,6 +63,14 @@ Route::middleware([
     EnsureOtpAccountNotBlocked::class,
     InitializeHouseTenancy::class,
 ])->prefix('house')->group(function () {
+    Route::get('/notifications', [NotificationController::class, 'index'])
+        ->middleware('throttle:60,1,house-notifications');
+    Route::patch('/notifications/{notification}/read', [NotificationController::class, 'read'])
+        ->whereUuid('notification')
+        ->middleware('throttle:60,1,house-notifications');
+    Route::post('/notifications/read-all', [NotificationController::class, 'readAll'])
+        ->middleware('throttle:20,1,house-notifications');
+
     Route::middleware('can:plans.view')->group(function () {
         Route::get('/plans', [PlanController::class, 'index'])
             ->middleware('throttle:60,1,house-plans');

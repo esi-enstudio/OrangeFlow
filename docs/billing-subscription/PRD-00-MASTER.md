@@ -15,7 +15,8 @@ This document defines the shared architecture, standards, and cross-phase contra
 | 07 | [Renewal Management](PRD-07-RENEWAL-MANAGEMENT.md) | Implemented |
 | 08 | [Upgrade & Downgrade Management](../superpowers/specs/2027-01-01-prd08-plan-change-management-design.md) | Implemented |
 | 09 | [Invoice & Billing History](PRD-09-INVOICE-BILLING-HISTORY.md) | Implemented |
-| 10–12 | Separate PRDs added as each phase is specified | Reserved |
+| 10 | [Notifications & Automated Expiry](PRD-10-NOTIFICATIONS-AUTOMATED-EXPIRY.md) | Implemented |
+| 11–12 | Separate PRDs added as each phase is specified | Reserved |
 
 ## 2. Product goals
 

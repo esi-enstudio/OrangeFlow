@@ -7,6 +7,7 @@ use App\Enums\PaymentStatus;
 use App\Enums\SubscriptionOrderStatus;
 use App\Exceptions\InvalidOrderStatusTransitionException;
 use App\Exceptions\PaymentProofProcessingException;
+use App\Models\House;
 use App\Models\PaymentMethod;
 use App\Models\PaymentSubmission;
 use App\Models\Scopes\HouseScope;
@@ -25,6 +26,7 @@ class PaymentSubmissionService
         private readonly AuditLogService $auditLog,
         private readonly SubscriptionOrderService $orders,
         private readonly PaymentProofService $proofs,
+        private readonly NotificationService $notifications,
     ) {}
 
     /**
@@ -195,6 +197,25 @@ class PaymentSubmissionService
                     ],
                     $actor,
                 );
+
+                $house = House::query()->find($payment->house_id);
+                if ($house !== null) {
+                    $this->notifications->notifyHouseMembers(
+                        $house,
+                        'payment.submitted',
+                        'Payment submitted',
+                        "Payment for order {$lockedOrder->order_number} was submitted and is awaiting verification.",
+                        [
+                            'entity_type' => 'payment',
+                            'entity_id' => $payment->getKey(),
+                            'payment_id' => $payment->getKey(),
+                            'order_id' => $lockedOrder->getKey(),
+                            'order_number' => $lockedOrder->order_number,
+                            'action_url' => rtrim((string) config('app.url'), '/').'/billing/payments',
+                        ],
+                        'payment.submitted:'.$payment->getKey(),
+                    );
+                }
 
                 return $payment;
             });

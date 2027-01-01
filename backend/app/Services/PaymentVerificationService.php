@@ -25,6 +25,7 @@ class PaymentVerificationService
         private readonly SubscriptionOrderService $orders,
         private readonly SubscriptionService $subscriptions,
         private readonly InvoiceService $invoices,
+        private readonly NotificationService $notifications,
     ) {}
 
     public function approve(int $paymentId, User $actor): PaymentSubmission
@@ -32,8 +33,8 @@ class PaymentVerificationService
         $house = $this->resolveHouse($paymentId);
 
         /** @var array{0: PaymentSubmission, 1: string} $result */
-        $result = $this->inHouseContext($house, function () use ($paymentId, $actor): array {
-            return DB::transaction(function () use ($paymentId, $actor): array {
+        $result = $this->inHouseContext($house, function () use ($house, $paymentId, $actor): array {
+            return DB::transaction(function () use ($house, $paymentId, $actor): array {
                 $payment = $this->lockPayment($paymentId);
                 $status = $this->status($payment);
 
@@ -92,6 +93,22 @@ class PaymentVerificationService
                     $actor,
                 );
 
+                $this->notifications->notifyHouseMembers(
+                    $house,
+                    'payment.approved',
+                    'Payment approved',
+                    "Payment for order {$paidOrder->order_number} has been approved.",
+                    [
+                        'entity_type' => 'payment',
+                        'entity_id' => $payment->getKey(),
+                        'payment_id' => $payment->getKey(),
+                        'order_id' => $paidOrder->getKey(),
+                        'order_number' => $paidOrder->order_number,
+                        'action_url' => rtrim((string) config('app.url'), '/').'/billing/payments',
+                    ],
+                    'payment.approved:'.$payment->getKey(),
+                );
+
                 return [$payment->refresh(), $paidOrder->order_number];
             });
         });
@@ -110,8 +127,8 @@ class PaymentVerificationService
         $house = $this->resolveHouse($paymentId);
 
         /** @var PaymentSubmission $payment */
-        $payment = $this->inHouseContext($house, function () use ($paymentId, $reason, $actor): PaymentSubmission {
-            return DB::transaction(function () use ($paymentId, $reason, $actor): PaymentSubmission {
+        $payment = $this->inHouseContext($house, function () use ($house, $paymentId, $reason, $actor): PaymentSubmission {
+            return DB::transaction(function () use ($house, $paymentId, $reason, $actor): PaymentSubmission {
                 $payment = $this->lockPayment($paymentId);
                 $status = $this->status($payment);
 
@@ -160,6 +177,22 @@ class PaymentVerificationService
                         'rejection_reason' => $reason,
                     ],
                     $actor,
+                );
+
+                $this->notifications->notifyHouseMembers(
+                    $house,
+                    'payment.rejected',
+                    'Payment rejected',
+                    "Payment for order {$payment->subscription_order_id} was rejected: {$reason}",
+                    [
+                        'entity_type' => 'payment',
+                        'entity_id' => $payment->getKey(),
+                        'payment_id' => $payment->getKey(),
+                        'order_id' => $payment->subscription_order_id,
+                        'rejection_reason' => $reason,
+                        'action_url' => rtrim((string) config('app.url'), '/').'/billing/payments',
+                    ],
+                    'payment.rejected:'.$payment->getKey(),
                 );
 
                 return $payment->refresh();

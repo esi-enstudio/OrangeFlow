@@ -30,6 +30,12 @@ import {
   updateHouseContext,
   type HouseContext,
 } from "@/lib/house-management";
+import {
+  getHouseNotifications,
+  markAllNotificationsRead,
+  markNotificationRead,
+  type AppNotification,
+} from "@/lib/notifications";
 
 export type WorkspaceSection =
   | "Dashboard"
@@ -169,6 +175,9 @@ export function WorkspaceLayout({
   const [houseContextError, setHouseContextError] = useState("");
   const [houseSwitching, setHouseSwitching] = useState(false);
   const [houseSwitchError, setHouseSwitchError] = useState("");
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
   const initials = getInitials(user.name);
   const roleLabel = getRoleLabel(refreshedUser ?? user);
 
@@ -193,6 +202,31 @@ export function WorkspaceLayout({
     };
   }, [user.role]);
 
+  useEffect(() => {
+    if (user.role === "super_admin") return;
+
+    let active = true;
+    const loadNotifications = async () => {
+      try {
+        const result = await getHouseNotifications();
+        if (active) {
+          setNotifications(result.notifications);
+          setUnreadNotificationCount(result.unreadCount);
+        }
+      } catch {
+        // The bell remains available even if one polling attempt fails.
+      }
+    };
+
+    void loadNotifications();
+    const interval = window.setInterval(() => void loadNotifications(), 60000);
+
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, [user.role]);
+
   const handleHouseChange = async (houseId: string) => {
     if (houseSwitching || houseId.length === 0) return;
 
@@ -212,6 +246,29 @@ export function WorkspaceLayout({
     } finally {
       setHouseSwitching(false);
     }
+  };
+
+  const handleMarkNotificationRead = async (notificationId: string) => {
+    await markNotificationRead(notificationId);
+    setNotifications((current) =>
+      current.map((notification) =>
+        notification.id === notificationId
+          ? { ...notification, read_at: new Date().toISOString() }
+          : notification,
+      ),
+    );
+    setUnreadNotificationCount((count) => Math.max(0, count - 1));
+  };
+
+  const handleMarkAllNotificationsRead = async () => {
+    await markAllNotificationsRead();
+    setNotifications((current) =>
+      current.map((notification) => ({
+        ...notification,
+        read_at: notification.read_at ?? new Date().toISOString(),
+      })),
+    );
+    setUnreadNotificationCount(0);
   };
 
   useEffect(() => {
@@ -438,14 +495,65 @@ export function WorkspaceLayout({
               />
             </div>
             <ThemeToggle />
-            <button
-              type="button"
-              aria-label="Notifications"
-              className="relative rounded-lg border border-zinc-200 bg-white p-2 text-zinc-500 transition-colors hover:bg-zinc-50 hover:text-zinc-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
-            >
-              <BellIcon className="h-4 w-4" />
-              <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-orange-500" />
-            </button>
+            {user.role !== "super_admin" && (
+              <div className="relative">
+                <button
+                  type="button"
+                  aria-label="Notifications"
+                  aria-expanded={notificationsOpen}
+                  onClick={() => setNotificationsOpen((open) => !open)}
+                  className="relative rounded-lg border border-zinc-200 bg-white p-2 text-zinc-500 transition-colors hover:bg-zinc-50 hover:text-zinc-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                >
+                  <BellIcon className="h-4 w-4" />
+                  {unreadNotificationCount > 0 && (
+                    <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-orange-600 px-1 text-[0.6154rem] font-semibold text-white">
+                      {unreadNotificationCount > 99 ? "99+" : unreadNotificationCount}
+                    </span>
+                  )}
+                </button>
+                {notificationsOpen && (
+                  <div className="absolute right-0 top-full z-50 mt-2 w-[320px] rounded-xl border border-zinc-200 bg-white shadow-lg dark:border-zinc-800 dark:bg-zinc-900">
+                    <div className="flex items-center justify-between border-b border-zinc-100 px-4 py-3 dark:border-zinc-800">
+                      <span className="text-[0.9231rem] font-semibold">Notifications</span>
+                      {unreadNotificationCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => void handleMarkAllNotificationsRead()}
+                          className="text-[0.8462rem] font-medium text-orange-600"
+                        >
+                          Mark all read
+                        </button>
+                      )}
+                    </div>
+                    <div className="max-h-[360px] overflow-y-auto p-2">
+                      {notifications.length === 0 ? (
+                        <p className="px-2 py-6 text-center text-[0.8462rem] text-zinc-500">
+                          No notifications.
+                        </p>
+                      ) : notifications.map((notification) => (
+                        <button
+                          key={notification.id}
+                          type="button"
+                          onClick={() => void handleMarkNotificationRead(notification.id)}
+                          className={`w-full rounded-lg px-3 py-2 text-left ${
+                            notification.read_at
+                              ? "text-zinc-600 dark:text-zinc-400"
+                              : "bg-orange-50 text-zinc-900 dark:bg-orange-500/10 dark:text-zinc-100"
+                          }`}
+                        >
+                          <span className="block text-[0.8462rem] font-semibold">
+                            {notification.title}
+                          </span>
+                          <span className="mt-0.5 block text-[0.7692rem] text-zinc-500 dark:text-zinc-400">
+                            {notification.message}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
             <Link
               href="/profile"
               title="Open profile"

@@ -1,5 +1,6 @@
 <?php
 
+use App\Console\Commands\SendRenewalReminders;
 use App\Http\Middleware\EnsureActiveSubscription;
 use App\Http\Middleware\EnsureFeatureAccess;
 use Illuminate\Foundation\Application;
@@ -8,6 +9,9 @@ use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 
 return Application::configure(basePath: dirname(__DIR__))
+    ->withCommands([
+        SendRenewalReminders::class,
+    ])
     ->withRouting(
         web: __DIR__.'/../routes/web.php',
         api: __DIR__.'/../routes/api.php',

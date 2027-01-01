@@ -3,8 +3,13 @@
 namespace App\Providers;
 
 use App\Contracts\LoginOtpDelivery;
+use App\Models\NotificationDelivery;
 use App\Models\User;
+use App\Notifications\AutomatedBillingNotification;
 use App\Services\EmailLoginOtpDelivery;
+use Illuminate\Notifications\Events\NotificationFailed;
+use Illuminate\Notifications\Events\NotificationSent;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 
@@ -24,5 +29,44 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Gate::before(fn (User $user): ?bool => $user->isSuperAdmin() ? true : null);
+
+        Event::listen(NotificationSent::class, function (NotificationSent $event): void {
+            if (! $event->notification instanceof AutomatedBillingNotification) {
+                return;
+            }
+
+            $baseKey = $event->notification->dedupeKey;
+            if ($baseKey === null) {
+                return;
+            }
+
+            $delivery = NotificationDelivery::query()
+                ->where('dedupe_key', $baseKey.':'.$event->channel)
+                ->first();
+
+            $delivery?->markSent();
+        });
+
+        Event::listen(NotificationFailed::class, function (NotificationFailed $event): void {
+            if (! $event->notification instanceof AutomatedBillingNotification) {
+                return;
+            }
+
+            $baseKey = $event->notification->dedupeKey;
+            if ($baseKey === null) {
+                return;
+            }
+
+            $delivery = NotificationDelivery::query()
+                ->where('dedupe_key', $baseKey.':'.$event->channel)
+                ->first();
+
+            $error = $event->data['exception'] ?? null;
+            $errorText = $error instanceof \Throwable
+                ? $error->getMessage()
+                : (is_string($error) ? $error : 'Notification delivery failed.');
+
+            $delivery?->markFailed($errorText);
+        });
     }
 }

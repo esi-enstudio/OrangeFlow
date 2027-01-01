@@ -36,4 +36,6 @@ return [
 
     'payment_method_logo_max_size_kb' => max(100, (int) env('BILLING_PAYMENT_METHOD_LOGO_MAX_SIZE_KB', 2048)),
 
+    'notification_timezone' => env('BILLING_NOTIFICATION_TIMEZONE', env('APP_TIMEZONE', 'UTC')),
+
 ];

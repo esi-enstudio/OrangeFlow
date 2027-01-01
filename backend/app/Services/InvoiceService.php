@@ -20,6 +20,7 @@ class InvoiceService
 {
     public function __construct(
         private readonly AuditLogService $auditLog,
+        private readonly NotificationService $notifications,
     ) {}
 
     public function generateForApprovedPayment(
@@ -156,6 +157,22 @@ class InvoiceService
                     'transaction_id' => $invoice->transaction_id,
                 ],
                 $actor,
+            );
+
+            $this->notifications->notifyHouseMembers(
+                $house,
+                'invoice.generated',
+                'Invoice generated',
+                "Invoice {$invoice->invoice_number} was generated for payment {$lockedPayment->transaction_id}.",
+                [
+                    'entity_type' => 'invoice',
+                    'entity_id' => $invoice->getKey(),
+                    'invoice_id' => $invoice->getKey(),
+                    'invoice_number' => $invoice->invoice_number,
+                    'payment_id' => $lockedPayment->getKey(),
+                    'action_url' => rtrim((string) config('app.url'), '/').'/billing/history',
+                ],
+                'invoice.generated:'.$invoice->getKey(),
             );
 
             return $invoice->refresh();

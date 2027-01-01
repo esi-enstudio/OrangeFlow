@@ -19,3 +19,8 @@ Schedule::command('subscriptions:expire')
 Schedule::command('billing:apply-scheduled-plan-changes')
     ->daily()
     ->withoutOverlapping();
+
+Schedule::command('billing:renewal-reminders')
+    ->dailyAt('09:00')
+    ->timezone((string) config('billing.notification_timezone', config('app.timezone', 'UTC')))
+    ->withoutOverlapping();

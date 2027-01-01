@@ -24,6 +24,7 @@ class PlanChangeService
     public function __construct(
         private readonly CheckoutService $checkout,
         private readonly AuditLogService $auditLog,
+        private readonly NotificationService $notifications,
     ) {}
 
     /**
@@ -386,6 +387,22 @@ class PlanChangeService
                 $actor,
             );
 
+            $this->notifications->notifyHouseMembers(
+                $lockedHouse,
+                'subscription.downgrade.scheduled',
+                'Downgrade scheduled',
+                "Your downgrade to {$targetPlan->name} is scheduled for {$change->effective_date?->toDateString()}.",
+                [
+                    'entity_type' => 'plan_change',
+                    'entity_id' => $change->getKey(),
+                    'change_id' => $change->getKey(),
+                    'change_type' => 'downgrade',
+                    'effective_date' => $change->effective_date?->toDateString(),
+                    'action_url' => rtrim((string) config('app.url'), '/').'/billing/subscription',
+                ],
+                'subscription.downgrade.scheduled:'.$change->getKey(),
+            );
+
             return $change;
         });
     }
@@ -478,6 +495,25 @@ class PlanChangeService
                     ],
                     null,
                 );
+
+                $house = House::query()->find($subscription->house_id);
+                if ($house !== null) {
+                    $this->notifications->notifyHouseMembers(
+                        $house,
+                        'subscription.downgraded',
+                        'Subscription downgraded',
+                        'Your subscription plan was downgraded and is effective now.',
+                        [
+                            'entity_type' => 'plan_change',
+                            'entity_id' => $change->getKey(),
+                            'change_id' => $change->getKey(),
+                            'change_type' => 'downgrade',
+                            'effective_date' => $change->effective_date?->toDateString(),
+                            'action_url' => rtrim((string) config('app.url'), '/').'/billing/subscription',
+                        ],
+                        'subscription.downgraded:'.$change->getKey(),
+                    );
+                }
 
                 $applied++;
             }

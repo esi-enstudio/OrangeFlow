@@ -22,6 +22,7 @@ class SubscriptionService
 {
     public function __construct(
         private readonly AuditLogService $auditLog,
+        private readonly NotificationService $notifications,
     ) {}
 
     /**
@@ -169,6 +170,24 @@ class SubscriptionService
                     $actor,
                 );
 
+                $activatedPlanName = is_array($subscription->plan_snapshot)
+                    ? ($subscription->plan_snapshot['name'] ?? 'plan')
+                    : 'plan';
+                $this->notifications->notifyHouseMembers(
+                    $lockedHouse,
+                    'subscription.activated',
+                    'Subscription activated',
+                    "Your {$activatedPlanName} subscription is now active.",
+                    [
+                        'entity_type' => 'subscription',
+                        'entity_id' => $subscription->getKey(),
+                        'subscription_id' => $subscription->getKey(),
+                        'end_date' => $endDate->toDateString(),
+                        'action_url' => rtrim((string) config('app.url'), '/').'/billing/subscription',
+                    ],
+                    'subscription.activated:'.$subscription->getKey(),
+                );
+
                 return $subscription->refresh();
             });
         });
@@ -297,6 +316,28 @@ class SubscriptionService
                 'approved_at' => now()->toIso8601String(),
             ],
             $actor,
+        );
+
+        $changeType = (string) $change->change_type === 'downgrade'
+            ? 'downgrade'
+            : 'upgrade';
+        $newPlanName = is_array($change->new_plan_snapshot)
+            ? ($change->new_plan_snapshot['name'] ?? 'plan')
+            : 'plan';
+        $this->notifications->notifyHouseMembers(
+            $lockedHouse,
+            'subscription.'.$changeType,
+            'Subscription '.($changeType === 'upgrade' ? 'upgraded' : 'downgraded'),
+            "Your subscription was {$changeType}d to {$newPlanName}.",
+            [
+                'entity_type' => 'plan_change',
+                'entity_id' => $change->getKey(),
+                'subscription_id' => $subscription->getKey(),
+                'change_id' => $change->getKey(),
+                'change_type' => $changeType,
+                'action_url' => rtrim((string) config('app.url'), '/').'/billing/subscription',
+            ],
+            'subscription.'.$changeType.':'.$change->getKey(),
         );
 
         return $subscription->refresh();
@@ -442,6 +483,22 @@ class SubscriptionService
                 'currency' => $lockedOrder->currency,
             ],
             $actor,
+        );
+
+        $this->notifications->notifyHouseMembers(
+            $lockedHouse,
+            'subscription.renewed',
+            'Subscription renewed',
+            "Your subscription was renewed and is active until {$newEnd->toDateString()}.",
+            [
+                'entity_type' => 'renewal',
+                'entity_id' => $renewal->getKey(),
+                'renewal_id' => $renewal->getKey(),
+                'subscription_id' => $subscription->getKey(),
+                'end_date' => $newEnd->toDateString(),
+                'action_url' => rtrim((string) config('app.url'), '/').'/billing/subscription',
+            ],
+            'subscription.renewed:'.$renewal->getKey(),
         );
 
         return $subscription->refresh();
@@ -643,6 +700,60 @@ class SubscriptionService
             ], $extraNew),
             $actor,
         );
+
+        if ($target === SubscriptionStatus::Expired) {
+            $house = House::query()->find($subscription->house_id);
+            $endDate = $subscription->end_date?->format('Y-m-d');
+
+            if ($house !== null && $house->isActive()) {
+                $planName = is_array($subscription->plan_snapshot)
+                    ? ($subscription->plan_snapshot['name'] ?? 'plan')
+                    : 'plan';
+                $members = $house->members()
+                    ->where('users.is_active', true)
+                    ->get();
+
+                foreach ($members as $member) {
+                    $this->notifications->sendOnce(
+                        $member,
+                        'subscription.expired',
+                        'Subscription expired',
+                        "Your subscription '{$planName}' has expired.",
+                        [
+                            'entity_type' => 'subscription',
+                            'entity_id' => $subscription->getKey(),
+                            'subscription_id' => $subscription->getKey(),
+                            'end_date' => $endDate,
+                            'action_url' => rtrim((string) config('app.url'), '/').'/billing/renewal',
+                        ],
+                        'subscription.expired:'.$subscription->getKey().':'.$endDate,
+                        $house,
+                    );
+                }
+            }
+
+            if ($target === SubscriptionStatus::Suspended) {
+                $house = House::query()->find($subscription->house_id);
+                if ($house !== null) {
+                    $suspendedPlanName = is_array($subscription->plan_snapshot)
+                        ? ($subscription->plan_snapshot['name'] ?? 'plan')
+                        : 'plan';
+                    $this->notifications->notifyHouseMembers(
+                        $house,
+                        'subscription.suspended',
+                        'Subscription suspended',
+                        "Your subscription '{$suspendedPlanName}' has been suspended.",
+                        [
+                            'entity_type' => 'subscription',
+                            'entity_id' => $subscription->getKey(),
+                            'subscription_id' => $subscription->getKey(),
+                            'action_url' => rtrim((string) config('app.url'), '/').'/billing/subscription',
+                        ],
+                        'subscription.suspended:'.$subscription->getKey(),
+                    );
+                }
+            }
+        }
 
         return $subscription;
     }
