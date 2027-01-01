@@ -21,6 +21,7 @@ use LogicException;
     'status',
     'order_type',
     'renewal_subscription_id',
+    'plan_change_id',
     'billing_cycle',
     'duration_days',
     'currency',
@@ -44,6 +45,8 @@ class SubscriptionOrder extends Model
 
     public const TYPE_RENEWAL = 'renewal';
 
+    public const TYPE_PLAN_CHANGE = 'plan_change';
+
     public const STATUS_PENDING_PAYMENT = 'pending_payment';
 
     public const STATUS_PAYMENT_SUBMITTED = 'payment_submitted';
@@ -66,6 +69,7 @@ class SubscriptionOrder extends Model
         'coupon_id',
         'order_type',
         'renewal_subscription_id',
+        'plan_change_id',
         'billing_cycle',
         'duration_days',
         'currency',
@@ -179,12 +183,22 @@ class SubscriptionOrder extends Model
         return $this->order_type === self::TYPE_RENEWAL || $this->renewal_subscription_id !== null;
     }
 
+    public function isPlanChange(): bool
+    {
+        return $this->order_type === self::TYPE_PLAN_CHANGE || $this->plan_change_id !== null;
+    }
+
     /**
      * @return BelongsTo<Subscription, $this>
      */
     public function renewalSubscription(): BelongsTo
     {
         return $this->belongsTo(Subscription::class, 'renewal_subscription_id');
+    }
+
+    public function planChange(): BelongsTo
+    {
+        return $this->belongsTo(SubscriptionPlanChange::class, 'plan_change_id');
     }
 
     /**

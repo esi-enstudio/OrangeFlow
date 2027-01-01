@@ -57,6 +57,7 @@ class CheckoutService
             $house,
             SubscriptionOrder::TYPE_NEW,
             null,
+            null,
         );
     }
 
@@ -75,6 +76,27 @@ class CheckoutService
             $house,
             SubscriptionOrder::TYPE_RENEWAL,
             $subscription->getKey(),
+            null,
+        );
+    }
+
+    public function confirmPlanChange(
+        int $planId,
+        string $billingCycle,
+        ?string $couponCode,
+        User $actor,
+        House $house,
+        int $planChangeId,
+    ): SubscriptionOrder {
+        return $this->createOrder(
+            $planId,
+            $billingCycle,
+            $couponCode,
+            $actor,
+            $house,
+            SubscriptionOrder::TYPE_PLAN_CHANGE,
+            null,
+            $planChangeId,
         );
     }
 
@@ -86,6 +108,7 @@ class CheckoutService
         House $house,
         string $orderType,
         ?int $renewalSubscriptionId,
+        ?int $planChangeId = null,
     ): SubscriptionOrder {
         return DB::transaction(function () use (
             $planId,
@@ -95,6 +118,7 @@ class CheckoutService
             $house,
             $orderType,
             $renewalSubscriptionId,
+            $planChangeId,
         ): SubscriptionOrder {
             $lockedHouse = House::query()
                 ->whereKey($house->getKey())
@@ -175,6 +199,7 @@ class CheckoutService
                 'status' => SubscriptionOrderStatus::PendingPayment,
                 'order_type' => $orderType,
                 'renewal_subscription_id' => $renewalSubscriptionId,
+                'plan_change_id' => $planChangeId,
                 'billing_cycle' => $checkout['billing_cycle'],
                 'duration_days' => $checkout['duration_days'],
                 'currency' => self::CURRENCY,
@@ -199,6 +224,7 @@ class CheckoutService
                     'status' => $order->status->value,
                     'order_type' => $order->order_type,
                     'renewal_subscription_id' => $order->renewal_subscription_id,
+                    'plan_change_id' => $order->plan_change_id,
                     'plan_id' => $order->plan_id,
                     'plan_slug' => $plan->slug,
                     'billing_cycle' => $order->billing_cycle,

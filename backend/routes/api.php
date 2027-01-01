@@ -4,6 +4,7 @@ use App\Http\Controllers\AdminCouponController;
 use App\Http\Controllers\AdminFeatureController;
 use App\Http\Controllers\AdminHouseController;
 use App\Http\Controllers\AdminHouseMemberController;
+use App\Http\Controllers\AdminInvoiceController;
 use App\Http\Controllers\AdminPaymentController;
 use App\Http\Controllers\AdminPaymentMethodController;
 use App\Http\Controllers\AdminPermissionController;
@@ -11,13 +12,16 @@ use App\Http\Controllers\AdminPlanController;
 use App\Http\Controllers\AdminRoleController;
 use App\Http\Controllers\AdminUserController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\BillingHistoryController;
 use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\HouseContextController;
 use App\Http\Controllers\HousePaymentMethodController;
 use App\Http\Controllers\HouseSubscriptionController;
+use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\OtpBlockedAccountController;
 use App\Http\Controllers\PaymentSubmissionController;
+use App\Http\Controllers\PlanChangeController;
 use App\Http\Controllers\PlanController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ProjectLogoController;
@@ -90,6 +94,14 @@ Route::middleware([
         Route::get('/payments/{payment}/proof', [PaymentSubmissionController::class, 'proof'])
             ->whereNumber('payment')
             ->middleware('throttle:30,1,house-payment-proof');
+        Route::get('/invoices', [InvoiceController::class, 'index'])
+            ->middleware('throttle:60,1,house-invoices');
+        Route::get('/invoices/{invoice}', [InvoiceController::class, 'show'])
+            ->whereNumber('invoice')
+            ->middleware('throttle:60,1,house-invoices');
+        Route::get('/invoices/{invoice}/pdf', [InvoiceController::class, 'pdf'])
+            ->whereNumber('invoice')
+            ->middleware('throttle:30,1,house-invoice-pdf');
     });
 
     Route::post('/orders/{order}/payments', [PaymentSubmissionController::class, 'store'])
@@ -106,12 +118,29 @@ Route::middleware([
             ->middleware(['subscription.feature', 'throttle:60,1,house-feature-access']);
         Route::get('/renewals', [RenewalController::class, 'index'])
             ->middleware('throttle:60,1,house-renewals');
+        Route::get('/billing-history', [BillingHistoryController::class, 'show'])
+            ->middleware('throttle:60,1,house-billing-history');
         Route::post('/subscriptions/{subscription}/renewal/preview', [RenewalController::class, 'preview'])
             ->whereNumber('subscription')
             ->middleware('throttle:60,1,house-renewal-preview');
         Route::post('/subscriptions/{subscription}/renewal/confirm', [RenewalController::class, 'confirm'])
             ->whereNumber('subscription')
             ->middleware('throttle:20,1,house-renewal-confirm');
+        Route::get('/subscriptions/{subscription}/plan-changes', [PlanChangeController::class, 'index'])
+            ->whereNumber('subscription')
+            ->middleware('throttle:60,1,house-plan-changes');
+        Route::post('/subscriptions/{subscription}/plan-change/preview', [PlanChangeController::class, 'preview'])
+            ->whereNumber('subscription')
+            ->middleware('throttle:60,1,house-plan-change-preview');
+        Route::post('/subscriptions/{subscription}/upgrade/confirm', [PlanChangeController::class, 'confirmUpgrade'])
+            ->whereNumber('subscription')
+            ->middleware('throttle:20,1,house-plan-change-upgrade');
+        Route::post('/subscriptions/{subscription}/downgrade/confirm', [PlanChangeController::class, 'confirmDowngrade'])
+            ->whereNumber('subscription')
+            ->middleware('throttle:20,1,house-plan-change-downgrade');
+        Route::post('/plan-changes/{planChange}/cancel', [PlanChangeController::class, 'cancel'])
+            ->whereNumber('planChange')
+            ->middleware('throttle:20,1,house-plan-change-cancel');
     });
 });
 
@@ -238,4 +267,12 @@ Route::middleware([
     Route::post('/payments/{payment}/reject', [AdminPaymentController::class, 'reject'])
         ->whereNumber('payment')
         ->middleware('throttle:20,1,admin-payment-verify');
+    Route::get('/invoices', [AdminInvoiceController::class, 'index'])
+        ->middleware('throttle:60,1,admin-invoices');
+    Route::get('/invoices/{invoice}', [AdminInvoiceController::class, 'show'])
+        ->whereNumber('invoice')
+        ->middleware('throttle:60,1,admin-invoices');
+    Route::get('/invoices/{invoice}/pdf', [AdminInvoiceController::class, 'pdf'])
+        ->whereNumber('invoice')
+        ->middleware('throttle:30,1,admin-invoice-pdf');
 });

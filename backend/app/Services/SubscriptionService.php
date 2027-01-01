@@ -5,12 +5,14 @@ namespace App\Services;
 use App\Enums\BillingCycle;
 use App\Enums\SubscriptionOrderStatus;
 use App\Enums\SubscriptionStatus;
+use App\Exceptions\PlanChangeException;
 use App\Exceptions\SubscriptionException;
 use App\Models\House;
 use App\Models\PaymentSubmission;
 use App\Models\Scopes\HouseScope;
 use App\Models\Subscription;
 use App\Models\SubscriptionOrder;
+use App\Models\SubscriptionPlanChange;
 use App\Models\SubscriptionRenewal;
 use App\Models\User;
 use Closure;
@@ -71,6 +73,15 @@ class SubscriptionService
 
                 if ($lockedOrder->isRenewal()) {
                     return $this->applyRenewalFromPaidOrder($lockedHouse, $lockedOrder, $payment, $actor);
+                }
+
+                if ($lockedOrder->isPlanChange()) {
+                    return $this->applyApprovedPlanChangeLocked(
+                        $lockedHouse,
+                        $lockedOrder,
+                        $payment,
+                        $actor,
+                    );
                 }
 
                 $this->expireForHouse($lockedHouse);
@@ -163,6 +174,132 @@ class SubscriptionService
         });
 
         return $subscription;
+    }
+
+    public function applyApprovedPlanChange(
+        SubscriptionOrder $order,
+        ?PaymentSubmission $payment,
+        ?User $actor,
+    ): Subscription {
+        $house = House::query()->findOrFail($order->house_id);
+
+        if (! $house->isActive()) {
+            throw PlanChangeException::invalidSubscriptionStatus('house_inactive');
+        }
+
+        return $this->inHouseContext($house, function () use ($house, $order, $payment, $actor): Subscription {
+            return DB::transaction(function () use ($house, $order, $payment, $actor): Subscription {
+                $lockedHouse = House::query()
+                    ->whereKey($house->getKey())
+                    ->lockForUpdate()
+                    ->firstOrFail();
+                $lockedOrder = SubscriptionOrder::query()
+                    ->whereKey($order->getKey())
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                $orderStatus = $lockedOrder->status instanceof SubscriptionOrderStatus
+                    ? $lockedOrder->status
+                    : SubscriptionOrderStatus::from((string) $lockedOrder->status);
+
+                if ($orderStatus !== SubscriptionOrderStatus::Paid) {
+                    throw PlanChangeException::upgradeNotPaid();
+                }
+
+                return $this->applyApprovedPlanChangeLocked(
+                    $lockedHouse,
+                    $lockedOrder,
+                    $payment,
+                    $actor,
+                );
+            });
+        });
+    }
+
+    private function applyApprovedPlanChangeLocked(
+        House $lockedHouse,
+        SubscriptionOrder $lockedOrder,
+        ?PaymentSubmission $payment,
+        ?User $actor,
+    ): Subscription {
+        if ($lockedOrder->plan_change_id === null) {
+            throw PlanChangeException::invalidSubscriptionStatus('missing_plan_change');
+        }
+
+        $change = SubscriptionPlanChange::query()
+            ->whereKey($lockedOrder->plan_change_id)
+            ->lockForUpdate()
+            ->first();
+
+        if ($change === null) {
+            throw PlanChangeException::invalidSubscriptionStatus('missing_plan_change');
+        }
+
+        if ($change->status === SubscriptionPlanChange::STATUS_APPLIED) {
+            return Subscription::query()
+                ->whereKey($change->subscription_id)
+                ->where('house_id', $lockedHouse->getKey())
+                ->firstOrFail();
+        }
+
+        if ($change->status !== SubscriptionPlanChange::STATUS_PENDING_PAYMENT) {
+            throw PlanChangeException::invalidSubscriptionStatus((string) $change->status);
+        }
+
+        $subscription = Subscription::query()
+            ->whereKey($change->subscription_id)
+            ->where('house_id', $lockedHouse->getKey())
+            ->lockForUpdate()
+            ->firstOrFail();
+
+        $planSnapshot = is_array($change->new_plan_snapshot)
+            ? $change->new_plan_snapshot
+            : [];
+        $priceSnapshot = is_array($change->new_price_snapshot)
+            ? $change->new_price_snapshot
+            : [];
+        $priceSnapshot = array_merge($priceSnapshot, [
+            'order_id' => $lockedOrder->getKey(),
+            'order_number' => $lockedOrder->order_number,
+            'currency' => $lockedOrder->currency,
+            'paid_amount' => $lockedOrder->total_amount,
+            'payment_id' => $payment?->getKey(),
+            'transaction_id' => $payment?->transaction_id,
+        ]);
+
+        $subscription->applyPlanChange(
+            (int) $change->new_plan_id,
+            (int) ($priceSnapshot['plan_price_id'] ?? $subscription->plan_price_id),
+            (string) $change->new_billing_cycle,
+            (int) $change->new_duration_days,
+            $planSnapshot,
+            $priceSnapshot,
+        );
+
+        $change->markApplied($actor, $payment);
+
+        $this->auditLog->record(
+            'subscription_plan_change.applied',
+            $change,
+            [
+                'status' => SubscriptionPlanChange::STATUS_PENDING_PAYMENT,
+                'subscription_status' => SubscriptionStatus::Active->value,
+            ],
+            [
+                'status' => SubscriptionPlanChange::STATUS_APPLIED,
+                'subscription_status' => SubscriptionStatus::Active->value,
+                'subscription_id' => $subscription->getKey(),
+                'old_plan_id' => $change->old_plan_id,
+                'new_plan_id' => $change->new_plan_id,
+                'start_date' => $subscription->start_date?->toDateString(),
+                'end_date' => $subscription->end_date?->toDateString(),
+                'approved_by' => $actor?->getKey(),
+                'approved_at' => now()->toIso8601String(),
+            ],
+            $actor,
+        );
+
+        return $subscription->refresh();
     }
 
     /**

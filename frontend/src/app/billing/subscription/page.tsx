@@ -233,13 +233,22 @@ export default function BillingSubscriptionPage() {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {isRenewable && (
-              <Link
-                href="/billing/renewal"
-                className={buttonClassName({ size: "small" })}
-              >
-                Renew subscription
-                <ArrowRightIcon className="h-4 w-4" />
-              </Link>
+              <>
+                <Link
+                  href="/billing/renewal"
+                  className={buttonClassName({ size: "small" })}
+                >
+                  Renew subscription
+                  <ArrowRightIcon className="h-4 w-4" />
+                </Link>
+                <Link
+                  href="/billing/plan-change"
+                  className={buttonClassName({ size: "small", variant: "secondary" })}
+                >
+                  Change plan
+                  <ArrowRightIcon className="h-4 w-4" />
+                </Link>
+              </>
             )}
             <Link
               href="/billing/plans"
@@ -331,13 +340,22 @@ export default function BillingSubscriptionPage() {
 
                 <div className="flex flex-wrap items-center gap-2">
                   {isRenewable && (
-                    <Link
-                      href="/billing/renewal"
-                      className={buttonClassName({ size: "small" })}
-                    >
-                      Renew subscription
-                      <ArrowRightIcon className="h-4 w-4" />
-                    </Link>
+                    <>
+                      <Link
+                        href="/billing/renewal"
+                        className={buttonClassName({ size: "small" })}
+                      >
+                        Renew subscription
+                        <ArrowRightIcon className="h-4 w-4" />
+                      </Link>
+                      <Link
+                        href="/billing/plan-change"
+                        className={buttonClassName({ size: "small", variant: "secondary" })}
+                      >
+                        Change plan
+                        <ArrowRightIcon className="h-4 w-4" />
+                      </Link>
+                    </>
                   )}
                   <Link
                     href="/billing/plans"

@@ -15,3 +15,7 @@ Schedule::command('orders:expire')
 Schedule::command('subscriptions:expire')
     ->everyMinute()
     ->withoutOverlapping();
+
+Schedule::command('billing:apply-scheduled-plan-changes')
+    ->daily()
+    ->withoutOverlapping();

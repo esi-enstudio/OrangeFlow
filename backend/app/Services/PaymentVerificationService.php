@@ -10,6 +10,7 @@ use App\Models\House;
 use App\Models\PaymentSubmission;
 use App\Models\Scopes\HouseScope;
 use App\Models\SubscriptionOrder;
+use App\Models\SubscriptionPlanChange;
 use App\Models\User;
 use App\Notifications\PaymentApprovedNotification;
 use App\Support\Money;
@@ -23,6 +24,7 @@ class PaymentVerificationService
         private readonly AuditLogService $auditLog,
         private readonly SubscriptionOrderService $orders,
         private readonly SubscriptionService $subscriptions,
+        private readonly InvoiceService $invoices,
     ) {}
 
     public function approve(int $paymentId, User $actor): PaymentSubmission
@@ -61,7 +63,12 @@ class PaymentVerificationService
                 $payment->rejection_reason = null;
                 $payment->save();
 
-                $this->subscriptions->activateFromPaidOrder($paidOrder, $payment, $actor);
+                if ($paidOrder->isPlanChange()) {
+                    $this->subscriptions->applyApprovedPlanChange($paidOrder, $payment, $actor);
+                } else {
+                    $this->subscriptions->activateFromPaidOrder($paidOrder, $payment, $actor);
+                }
+                $this->invoices->generateForApprovedPayment($payment->refresh(), $actor);
 
                 $this->auditLog->record(
                     'payment.approved',
@@ -120,6 +127,19 @@ class PaymentVerificationService
                 $payment->verified_at = $verifiedAt;
                 $payment->rejection_reason = $reason;
                 $payment->save();
+
+                $order = SubscriptionOrder::query()
+                    ->whereKey($payment->subscription_order_id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                if ($order->isPlanChange() && $order->plan_change_id !== null) {
+                    $change = SubscriptionPlanChange::query()
+                        ->whereKey($order->plan_change_id)
+                        ->lockForUpdate()
+                        ->firstOrFail();
+                    $change->markRejected($actor);
+                }
 
                 $this->auditLog->record(
                     'payment.rejected',

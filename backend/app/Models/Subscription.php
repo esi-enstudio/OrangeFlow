@@ -37,6 +37,8 @@ class Subscription extends Model
      */
     private bool $renewalMutation = false;
 
+    private bool $planChangeMutation = false;
+
     /**
      * Identity, plan, date, and snapshot fields that can never change after creation.
      */
@@ -91,7 +93,7 @@ class Subscription extends Model
                 ? $originalStatus
                 : ($originalStatus !== null ? SubscriptionStatus::from((string) $originalStatus) : null);
 
-            if (! $subscription->renewalMutation) {
+            if (! $subscription->renewalMutation && ! $subscription->planChangeMutation) {
                 if ($currentStatus !== null && $currentStatus->isTerminal()) {
                     throw new LogicException(
                         "Subscriptions with status {$currentStatus->value} cannot be modified.",
@@ -176,6 +178,55 @@ class Subscription extends Model
             return $this->save();
         } finally {
             $this->renewalMutation = false;
+        }
+    }
+
+    public function applyPlanChange(
+        int $planId,
+        int $planPriceId,
+        string $billingCycle,
+        int $durationDays,
+        array $planSnapshot,
+        array $priceSnapshot,
+        ?string $startDate = null,
+    ): bool {
+        $current = $this->statusEnum();
+
+        if (! in_array($current, [
+            SubscriptionStatus::Active,
+            SubscriptionStatus::Trialing,
+        ], true)) {
+            throw new LogicException(
+                "Subscriptions with status {$current->value} cannot be upgraded.",
+            );
+        }
+
+        $duration = max(1, $durationDays);
+        $effectiveStart = $startDate !== null
+            ? Carbon::parse($startDate)->startOfDay()
+            : now()->startOfDay();
+        $endDate = $effectiveStart->copy()->addDays($duration - 1);
+
+        $this->planChangeMutation = true;
+
+        try {
+            $this->plan_id = $planId;
+            $this->plan_price_id = $planPriceId;
+            $this->billing_cycle = $billingCycle;
+            $this->duration_days = $duration;
+            if ($startDate !== null) {
+                $this->start_date = $effectiveStart;
+            }
+            $this->end_date = $endDate;
+            $this->activated_at = now();
+            $this->cancelled_at = null;
+            $this->status = SubscriptionStatus::Active;
+            $this->plan_snapshot = $planSnapshot;
+            $this->price_snapshot = $priceSnapshot;
+
+            return $this->save();
+        } finally {
+            $this->planChangeMutation = false;
         }
     }
 

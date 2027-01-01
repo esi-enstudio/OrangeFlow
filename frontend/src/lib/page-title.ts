@@ -10,6 +10,7 @@ const pageTitles: Record<string, string> = {
   "/billing/payments": "Payments",
   "/billing/subscription": "Subscription",
   "/billing/renewal": "Renew subscription",
+  "/billing/plan-change": "Change plan",
   "/billing/payments/submit": "Submit Payment",
   "/admin/payments": "Payment Verification",
   "/admin/payment-methods": "Payment Methods",

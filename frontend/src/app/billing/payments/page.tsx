@@ -272,13 +272,21 @@ export default function BillingPaymentsPage() {
               Complete payment for awaiting orders and track every manual payment submission.
             </p>
           </div>
-          <Link
-            href="/billing/plans"
-            className={buttonClassName({ variant: "secondary", size: "small" })}
-          >
-            <ArrowRightIcon className="h-4 w-4" />
-            View plans
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/billing/history"
+              className={buttonClassName({ variant: "secondary", size: "small" })}
+            >
+              Billing history
+            </Link>
+            <Link
+              href="/billing/plans"
+              className={buttonClassName({ variant: "secondary", size: "small" })}
+            >
+              <ArrowRightIcon className="h-4 w-4" />
+              View plans
+            </Link>
+          </div>
         </header>
 
         {loadError && <Alert variant="error">{loadError}</Alert>}

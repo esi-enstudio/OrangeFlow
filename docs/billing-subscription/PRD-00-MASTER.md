@@ -13,7 +13,9 @@ This document defines the shared architecture, standards, and cross-phase contra
 | 05 | [Payment Verification](PRD-05-PAYMENT-VERIFICATION.md) | Implemented |
 | 06 | [Subscription Activation & Access Control](PRD-06-SUBSCRIPTION-ACTIVATION-ACCESS-CONTROL.md) | Implemented |
 | 07 | [Renewal Management](PRD-07-RENEWAL-MANAGEMENT.md) | Implemented |
-| 08–12 | Separate PRDs added as each phase is specified | Reserved |
+| 08 | [Upgrade & Downgrade Management](../superpowers/specs/2027-01-01-prd08-plan-change-management-design.md) | Implemented |
+| 09 | [Invoice & Billing History](PRD-09-INVOICE-BILLING-HISTORY.md) | Implemented |
+| 10–12 | Separate PRDs added as each phase is specified | Reserved |
 
 ## 2. Product goals
 
