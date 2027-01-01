@@ -38,6 +38,7 @@ import {
   formatLimitValue,
   formatMoney,
 } from "@/lib/billing-checkout";
+import { subscriptionPageErrorMessage } from "@/lib/subscription-page-error";
 import {
   getHouseRenewals,
   getHouseSubscription,
@@ -139,7 +140,7 @@ export default function BillingSubscriptionPage() {
         router.replace("/login");
         return;
       }
-      setLoadError(getErrorMessage(error, "Unable to load your subscription."));
+      setLoadError(subscriptionPageErrorMessage(error));
     } finally {
       setLoading(false);
     }
