@@ -6,15 +6,20 @@ use App\Http\Controllers\AdminHouseController;
 use App\Http\Controllers\AdminHouseMemberController;
 use App\Http\Controllers\AdminInvoiceController;
 use App\Http\Controllers\AdminPaymentController;
+use App\Http\Controllers\AdminPaymentGatewayController;
 use App\Http\Controllers\AdminPaymentMethodController;
 use App\Http\Controllers\AdminPermissionController;
 use App\Http\Controllers\AdminPlanController;
 use App\Http\Controllers\AdminRoleController;
 use App\Http\Controllers\AdminUserController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\AutoRenewalController;
 use App\Http\Controllers\BillingHistoryController;
 use App\Http\Controllers\CheckoutController;
+use App\Http\Controllers\GatewayCallbackController;
+use App\Http\Controllers\GatewayCheckoutController;
 use App\Http\Controllers\HouseContextController;
+use App\Http\Controllers\HousePaymentGatewayController;
 use App\Http\Controllers\HousePaymentMethodController;
 use App\Http\Controllers\HouseSubscriptionController;
 use App\Http\Controllers\InvoiceController;
@@ -49,6 +54,14 @@ Route::middleware('throttle:120,1,plans')->group(function () {
     Route::get('/plans', [PlanController::class, 'index']);
     Route::get('/plans/{plan:slug}', [PlanController::class, 'show']);
 });
+
+Route::match(['get', 'post'], '/payments/gateway/{gateway}/callback', [GatewayCallbackController::class, 'callback'])
+    ->where('gateway', '[a-z0-9-]{1,50}')
+    ->middleware('throttle:60,1,gateway-callback');
+
+Route::post('/payments/gateway/{gateway}/webhook', [GatewayCallbackController::class, 'webhook'])
+    ->where('gateway', '[a-z0-9-]{1,50}')
+    ->middleware('throttle:120,1,gateway-webhook');
 
 Route::middleware(['auth:sanctum', EnsureUserIsActive::class, EnsureOtpAccountNotBlocked::class, 'throttle:60,1,house-context'])
     ->prefix('house/context')
@@ -95,6 +108,8 @@ Route::middleware([
     Route::middleware('can:payments.view')->group(function () {
         Route::get('/payment-methods', [HousePaymentMethodController::class, 'index'])
             ->middleware('throttle:60,1,house-payment-methods');
+        Route::get('/payment-gateways', [HousePaymentGatewayController::class, 'index'])
+            ->middleware('throttle:60,1,house-payment-gateways');
         Route::get('/payments', [PaymentSubmissionController::class, 'index'])
             ->middleware('throttle:60,1,house-payments');
         Route::get('/payments/{payment}', [PaymentSubmissionController::class, 'show'])
@@ -116,6 +131,10 @@ Route::middleware([
     Route::post('/orders/{order}/payments', [PaymentSubmissionController::class, 'store'])
         ->whereNumber('order')
         ->middleware(['can:payments.submit', 'throttle:10,1,house-payment-submit']);
+
+    Route::post('/orders/{order}/gateway-checkout', [GatewayCheckoutController::class, 'store'])
+        ->whereNumber('order')
+        ->middleware(['can:payments.submit', 'throttle:10,1,house-gateway-checkout']);
 
     Route::middleware('can:subscriptions.view')->group(function () {
         Route::get('/subscription', [HouseSubscriptionController::class, 'show'])
@@ -150,6 +169,15 @@ Route::middleware([
         Route::post('/plan-changes/{planChange}/cancel', [PlanChangeController::class, 'cancel'])
             ->whereNumber('planChange')
             ->middleware('throttle:20,1,house-plan-change-cancel');
+        Route::get('/subscriptions/{subscription}/auto-renewal', [AutoRenewalController::class, 'show'])
+            ->whereNumber('subscription')
+            ->middleware('throttle:60,1,house-auto-renewal');
+        Route::put('/subscriptions/{subscription}/auto-renewal', [AutoRenewalController::class, 'update'])
+            ->whereNumber('subscription')
+            ->middleware('throttle:20,1,house-auto-renewal');
+        Route::delete('/subscriptions/{subscription}/auto-renewal', [AutoRenewalController::class, 'destroy'])
+            ->whereNumber('subscription')
+            ->middleware('throttle:20,1,house-auto-renewal');
     });
 });
 
@@ -246,6 +274,14 @@ Route::middleware([
     Route::get('/coupons', [AdminCouponController::class, 'index']);
     Route::post('/coupons', [AdminCouponController::class, 'store'])->middleware('throttle:30,1,admin-coupons');
     Route::patch('/coupons/{coupon}', [AdminCouponController::class, 'update'])->middleware('throttle:30,1,admin-coupons');
+    Route::get('/payment-gateways', [AdminPaymentGatewayController::class, 'index']);
+    Route::post('/payment-gateways', [AdminPaymentGatewayController::class, 'store'])
+        ->middleware('throttle:30,1,admin-payment-gateways');
+    Route::get('/payment-gateways/{paymentGateway}', [AdminPaymentGatewayController::class, 'show'])
+        ->whereNumber('paymentGateway');
+    Route::patch('/payment-gateways/{paymentGateway}', [AdminPaymentGatewayController::class, 'update'])
+        ->whereNumber('paymentGateway')
+        ->middleware('throttle:30,1,admin-payment-gateways');
     Route::get('/payment-methods', [AdminPaymentMethodController::class, 'index']);
     Route::post('/payment-methods', [AdminPaymentMethodController::class, 'store'])
         ->middleware('throttle:30,1,admin-payment-methods');

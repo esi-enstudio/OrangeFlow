@@ -79,6 +79,8 @@ trait FormatsPaymentPayloads
                 'logo_url' => $snapshot['logo_url'] ?? null,
                 'requires_sender_number' => (bool) ($snapshot['requires_sender_number'] ?? $type?->requiresSenderNumber()),
             ],
+            'channel' => $payment->channel ?? 'manual',
+            'payment_gateway_id' => $payment->payment_gateway_id,
             'amount' => $payment->amount,
             'currency' => $payment->currency,
             'sender_number' => $payment->sender_number,

@@ -38,4 +38,30 @@ return [
 
     'notification_timezone' => env('BILLING_NOTIFICATION_TIMEZONE', env('APP_TIMEZONE', 'UTC')),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Automatic payment gateways (PRD-12)
+    |--------------------------------------------------------------------------
+    |
+    | Drivers are resolved from this map. Add a new gateway by implementing
+    | App\Contracts\PaymentGatewayDriver and registering its class here.
+    |
+    */
+
+    'gateways' => [
+        'drivers' => [
+            'sslcommerz' => App\Services\Gateways\SslCommerzGatewayDriver::class,
+        ],
+
+        'frontend_url' => env('FRONTEND_URL', 'http://localhost:3000'),
+
+        'max_attempts_per_order' => max(1, (int) env('BILLING_GATEWAY_MAX_ATTEMPTS', 3)),
+
+        'grace_period_days' => max(0, (int) env('BILLING_GATEWAY_GRACE_PERIOD_DAYS', 3)),
+
+        'auto_renewal_retry_delays' => [1, 3, 7],
+
+        'auto_renewal_max_attempts' => max(1, (int) env('BILLING_AUTO_RENEWAL_MAX_ATTEMPTS', 3)),
+    ],
+
 ];

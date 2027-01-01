@@ -16,6 +16,8 @@ use LogicException;
     'house_id',
     'subscription_order_id',
     'payment_method_id',
+    'channel',
+    'payment_gateway_id',
     'user_id',
     'status',
     'currency',
@@ -50,6 +52,8 @@ class PaymentSubmission extends Model
         'house_id',
         'subscription_order_id',
         'payment_method_id',
+        'channel',
+        'payment_gateway_id',
         'user_id',
         'currency',
         'amount',
@@ -66,6 +70,7 @@ class PaymentSubmission extends Model
     protected $attributes = [
         'status' => self::STATUS_PENDING_VERIFICATION,
         'currency' => 'BDT',
+        'channel' => 'manual',
     ];
 
     /**

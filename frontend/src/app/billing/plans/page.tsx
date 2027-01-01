@@ -34,6 +34,7 @@ import {
   formatLimitValue,
   formatMoney,
   getHousePlans,
+  getPublicPlans,
   type BillingCycle,
   type HousePlan,
 } from "@/lib/billing-checkout";
@@ -69,12 +70,14 @@ export default function BillingPlansPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [authError, setAuthError] = useState("");
+  const [readOnly, setReadOnly] = useState(false);
 
   const loadPlans = useCallback(async () => {
     setLoading(true);
     try {
       const planList = await getHousePlans();
       setPlans(planList);
+      setReadOnly(false);
       setLoadError("");
       setSelectedCycle((current) => firstAvailableCycle(planList, current));
     } catch (error) {
@@ -82,6 +85,21 @@ export default function BillingPlansPage() {
         router.replace("/login");
         return;
       }
+
+      if (error instanceof AuthError && error.status === 403) {
+        try {
+          const planList = await getPublicPlans();
+          setPlans(planList);
+          setReadOnly(true);
+          setLoadError("");
+          setSelectedCycle((current) => firstAvailableCycle(planList, current));
+          return;
+        } catch (fallbackError) {
+          setLoadError(getErrorMessage(fallbackError, "Unable to load billing plans."));
+          return;
+        }
+      }
+
       setLoadError(getErrorMessage(error, "Unable to load billing plans."));
     } finally {
       setLoading(false);
@@ -199,6 +217,12 @@ export default function BillingPlansPage() {
             >
               Retry
             </Button>
+          </Alert>
+        )}
+
+        {readOnly && (
+          <Alert variant="info">
+            You can view plans, but checkout requires the plans.view permission. Ask your House Admin for access.
           </Alert>
         )}
 
@@ -411,6 +435,11 @@ export default function BillingPlansPage() {
 
                       <div className="mt-5 border-t border-zinc-100 pt-4 dark:border-zinc-800">
                         {price ? (
+                          readOnly ? (
+                            <p className="text-center text-[0.9231rem] text-zinc-500 dark:text-zinc-400">
+                              Checkout requires plans.view permission.
+                            </p>
+                          ) : (
                           <Link
                             href={checkoutHref}
                             className={buttonClassName({ className: "w-full" })}
@@ -418,6 +447,7 @@ export default function BillingPlansPage() {
                             Select plan
                             <ArrowRightIcon className="h-4 w-4" />
                           </Link>
+                          )
                         ) : (
                           <Button type="button" variant="secondary" disabled className="w-full">
                             Unavailable

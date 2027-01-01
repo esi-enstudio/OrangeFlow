@@ -64,12 +64,12 @@ Phase 05 scope is Super Admin verification only. No House approval route exists.
 
 | Column | Type | Rules |
 | --- | --- | --- |
-| `verified_by` | unsigned big int nullable | Super Admin user ID who approved/rejected the payment; indexed |
+| `verified_by` | unsigned big int nullable | Super Admin user ID for manual approval/rejection; null for automated server-verified gateway approvals; indexed |
 | `verified_at` | timestamp nullable | Decision timestamp |
 | `rejection_reason` | text nullable | Set only on rejection |
 | index | `(status, verified_at)` | Queue/summary queries |
 
-No FK constraint is added on `verified_by` in this alteration for SQLite migration compatibility; the value is always an authenticated Super Admin ID.
+No FK constraint is added on `verified_by` in this alteration for SQLite migration compatibility; when set, the value is always an authenticated Super Admin ID.
 
 ### Migration `2027_01_01_080001_create_notifications_table.php`
 

@@ -39,6 +39,8 @@ class Subscription extends Model
 
     private bool $planChangeMutation = false;
 
+    private bool $graceMutation = false;
+
     /**
      * Identity, plan, date, and snapshot fields that can never change after creation.
      */
@@ -55,6 +57,7 @@ class Subscription extends Model
         'activated_at',
         'plan_snapshot',
         'price_snapshot',
+        'grace_ends_at',
     ];
 
     protected $attributes = [
@@ -76,6 +79,7 @@ class Subscription extends Model
             'cancelled_at' => 'datetime',
             'plan_snapshot' => 'array',
             'price_snapshot' => 'array',
+            'grace_ends_at' => 'date',
         ];
     }
 
@@ -88,6 +92,18 @@ class Subscription extends Model
         });
 
         static::updating(function (self $subscription): void {
+            if ($subscription->graceMutation) {
+                $disallowed = array_values(array_diff(self::IMMUTABLE_FIELDS, ['grace_ends_at']));
+
+                if ($subscription->isDirty($disallowed) || $subscription->isDirty('status')) {
+                    throw new LogicException(
+                        'Grace period updates cannot change subscription plan, dates, status, or snapshots.',
+                    );
+                }
+
+                return;
+            }
+
             $originalStatus = $subscription->getRawOriginal('status');
             $currentStatus = $originalStatus instanceof SubscriptionStatus
                 ? $originalStatus
@@ -170,6 +186,7 @@ class Subscription extends Model
             $this->end_date = $endDate;
             $this->status = SubscriptionStatus::Active;
             $this->cancelled_at = null;
+            $this->grace_ends_at = null;
 
             if ($activatedAt !== null) {
                 $this->activated_at = $activatedAt;
@@ -218,6 +235,7 @@ class Subscription extends Model
                 $this->start_date = $effectiveStart;
             }
             $this->end_date = $endDate;
+            $this->grace_ends_at = null;
             $this->activated_at = now();
             $this->cancelled_at = null;
             $this->status = SubscriptionStatus::Active;
@@ -230,25 +248,69 @@ class Subscription extends Model
         }
     }
 
+    /**
+     * Controlled failure-grace update: extends access (not the paid period)
+     * while an automatic payment retry is pending.
+     */
+    public function applyGracePeriod(string $until): bool
+    {
+        $current = $this->statusEnum();
+
+        if (! in_array($current, [
+            SubscriptionStatus::Active,
+            SubscriptionStatus::Trialing,
+        ], true)) {
+            throw new LogicException(
+                "Subscriptions with status {$current->value} cannot receive a grace period.",
+            );
+        }
+
+        if ($this->end_date !== null && Carbon::parse($until)->lt($this->end_date->copy()->startOfDay())) {
+            throw new LogicException('A grace period cannot end before the subscription end date.');
+        }
+
+        $this->graceMutation = true;
+
+        try {
+            $this->grace_ends_at = Carbon::parse($until)->startOfDay();
+
+            return $this->save();
+        } finally {
+            $this->graceMutation = false;
+        }
+    }
+
     public function hasAccess(): bool
     {
-        if (! $this->statusEnum()->grantsAccess() || $this->end_date === null) {
+        if (! $this->statusEnum()->grantsAccess()) {
             return false;
         }
 
-        return now()->startOfDay()->lessThanOrEqualTo($this->end_date->copy()->startOfDay());
+        $today = now()->startOfDay();
+        $endDate = $this->end_date?->copy()->startOfDay();
+        $graceEnd = $this->grace_ends_at?->copy()->startOfDay();
+
+        if ($endDate !== null && $today->lessThanOrEqualTo($endDate)) {
+            return true;
+        }
+
+        return $graceEnd !== null && $today->lessThanOrEqualTo($graceEnd);
     }
 
     public function remainingDays(): int
     {
-        if ($this->end_date === null) {
+        $endDate = $this->end_date?->copy()->startOfDay();
+        $graceEnd = $this->grace_ends_at?->copy()->startOfDay();
+
+        if ($graceEnd !== null && ($endDate === null || $graceEnd->greaterThan($endDate))) {
+            $endDate = $graceEnd;
+        }
+
+        if ($endDate === null) {
             return 0;
         }
 
-        $days = (int) now()->startOfDay()->diffInDays(
-            $this->end_date->copy()->startOfDay(),
-            false,
-        ) + 1;
+        $days = (int) now()->startOfDay()->diffInDays($endDate, false) + 1;
 
         return max(0, $days);
     }

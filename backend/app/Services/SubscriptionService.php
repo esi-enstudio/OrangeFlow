@@ -11,6 +11,7 @@ use App\Models\House;
 use App\Models\PaymentSubmission;
 use App\Models\Scopes\HouseScope;
 use App\Models\Subscription;
+use App\Models\SubscriptionAutoRenewal;
 use App\Models\SubscriptionOrder;
 use App\Models\SubscriptionPlanChange;
 use App\Models\SubscriptionRenewal;
@@ -454,6 +455,17 @@ class SubscriptionService
             $activatedAt,
         );
 
+        SubscriptionAutoRenewal::query()
+            ->where('subscription_id', $subscription->getKey())
+            ->where('is_enabled', true)
+            ->update([
+                'next_charge_at' => $newEnd->toDateString(),
+                'attempt_count' => 0,
+                'last_failure_reason' => null,
+                'last_attempt_at' => null,
+                'updated_at' => now(),
+            ]);
+
         $this->auditLog->record(
             'subscription.renewed',
             $subscription,
@@ -647,6 +659,10 @@ class SubscriptionService
             ])
             ->whereNotNull('end_date')
             ->where('end_date', '<', now()->toDateString())
+            ->where(function ($query): void {
+                $query->whereNull('grace_ends_at')
+                    ->orWhereDate('grace_ends_at', '<', now()->toDateString());
+            })
             ->orderBy('id')
             ->lockForUpdate()
             ->get();

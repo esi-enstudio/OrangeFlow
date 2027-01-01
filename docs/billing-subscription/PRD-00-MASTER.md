@@ -16,7 +16,8 @@ This document defines the shared architecture, standards, and cross-phase contra
 | 08 | [Upgrade & Downgrade Management](../superpowers/specs/2027-01-01-prd08-plan-change-management-design.md) | Implemented |
 | 09 | [Invoice & Billing History](PRD-09-INVOICE-BILLING-HISTORY.md) | Implemented |
 | 10 | [Notifications & Automated Expiry](PRD-10-NOTIFICATIONS-AUTOMATED-EXPIRY.md) | Implemented |
-| 11–12 | Separate PRDs added as each phase is specified | Reserved |
+| 11 | [Testing, Security & Deployment](PRD-11-TESTING-SECURITY-DEPLOYMENT.md) | Implemented |
+| 12 | Separate PRD added when specified | Reserved |
 
 ## 2. Product goals
 
@@ -90,7 +91,7 @@ This document defines the shared architecture, standards, and cross-phase contra
 | --- | --- | --- | --- |
 | Manage plans & prices (admin API, UI) | Yes | No | No |
 | Manage feature catalog | Yes | No | No |
-| View active purchasable plans (House context) | No (use public/admin API) | Yes | No |
+| View active purchasable plans | No (use public/admin API) | Yes through the House API; other members can view the public catalog read-only | Public catalog only; checkout still requires `plans.view` |
 | Manage coupons (`/api/admin/coupons`) | Yes | No | No |
 | Preview/confirm House checkout (`/api/house/checkout/*`) | No | Yes (`plans.view`) | No |
 | List/view own House orders (`/api/house/orders*`) | No (`403`) | Yes (`orders.view`) | No (`403`/`401`) |
@@ -105,14 +106,14 @@ This document defines the shared architecture, standards, and cross-phase contra
 | List/check paid features (`/api/house/features*`) | No (`403`) | Yes only with active/trialing subscription and feature in plan snapshot (`subscriptions.view`) | No (`401`/`403`) |
 | Renewal preview/order (`POST /api/house/subscriptions/{id}/renewal/preview|confirm`, `/billing/renewal`) | No (`403`) | Yes for own current active/trialing/expired subscription (`subscriptions.view`; cross-House `404`) | No (`401`/`403`) |
 | View renewal history (`GET /api/house/renewals`, `/billing/subscription` history table) | No (`403`) | Yes, own House only (`subscriptions.view`) | No (`401`/`403`) |
-| Open House `/billing/plans`, `/billing/checkout`, `/billing/payments*`, `/billing/subscription`, `/billing/renewal` UI | Redirected to admin pages | Yes (API still enforces permission; billing stays available when expired) | No/redirected |
+| Open House `/billing/plans`, `/billing/checkout`, `/billing/payments*`, `/billing/subscription`, `/billing/renewal` UI | Redirected to admin pages | Yes (API still enforces permission; billing stays available when expired) | Plans catalog is read-only; other billing actions remain unavailable |
 | Public pricing API | Public | Public | Public |
 | View archived/inactive plans | Yes (admin API only) | No | No |
 
 Notes:
 - `plans.view`, `orders.view`, `orders.cancel`, `payments.view`, `payments.submit`, and `subscriptions.view` are normal Spatie permissions managed from the existing permissions/roles admin UI for each House. They are not built-in roles; a House Admin gets access by having the permissions in the active House context.
 - Super Admin receives policy bypass through `AppServiceProvider`, controls admin payment methods via `/api/admin/payment-methods*` and payment verification via `/api/admin/payments*`, and is rejected by `InitializeHouseTenancy` on House-scoped endpoints.
-- Only Super Admin verifies payments; House payment rows expose `verified_by`, `verified_at`, and `rejection_reason` for transparency, and active House members receive a database notification on approval.
+- Super Admin verifies manual payments. Gateway payments are approved only after server-side provider verification; automated approvals keep `verified_by` null and record `verification_source = gateway` in the audit row. House payment rows expose `verified_by`, `verified_at`, and `rejection_reason` for transparency, and active House members receive a database notification on approval.
 
 ## 4. Cross-phase invariants
 
@@ -133,13 +134,13 @@ Notes:
 15. Payment submissions store an immutable `payment_method_snapshot` and immutable financial/transaction/proof fields; they cannot be deleted and new submissions are always forced to `pending_verification`. No House approval endpoint exists; payment verification is a future phase.
 16. Payment proofs are never publicly accessible: they are stored on the private `billing.payment_proof_disk`, re-encoded to WebP preserving aspect ratio, and streamed only through `GET /api/house/payments/{payment}/proof` with House scoping and `payments.view`.
 17. Payment submission history remains visible permanently per House, with list filters by status/order and pagination; another House's payment or proof returns `404`. Proof fetch failures do not expose paths or stack traces.
-18. Only a Super Admin can verify a payment. Approval requires the payment to be `pending_verification`, payment amount and currency to equal the authoritative order total (`Money::compare`), and the order to be transitionable to `paid`; the payment row and order row are locked inside one DB transaction. Blocked cases return `409` and change nothing.
-19. Approval sets payment `approved` with `verified_by`/`verified_at`, marks the order `paid` through `SubscriptionOrderService::markPaid()` (with `subscription_order.paid` audit), writes `payment.approved` audit (previous/new status, reviewer, time, rejection reason null), dispatches `PaymentApproved` after commit, and sends a database notification to active House members.
-20. Rejection requires a non-empty `rejection_reason` (`422` otherwise), sets payment `rejected` with `verified_by`/`verified_at`/reason, writes `payment.rejected` audit (previous/new status, reviewer, time, reason), dispatches `PaymentRejected` after commit, and leaves order status unchanged in Phase 05.
+18. Manual payment verification is restricted to Super Admins. Approval requires the payment to be `pending_verification`, payment amount and currency to equal the authoritative order total (`Money::compare`), and the order to be transitionable to `paid`; the payment row and order row are locked inside one DB transaction. Blocked cases return `409` and change nothing. Gateway payment approval is allowed only after server-side provider verification.
+19. Approval marks the order `paid` through `SubscriptionOrderService::markPaid()` (with `subscription_order.paid` audit), writes a `payment.approved` audit (previous/new status, verification source, reviewer, time, rejection reason null), dispatches `PaymentApproved` after commit, and sends a database notification to active House members. Manual approval sets `verified_by` to the Super Admin; automated gateway approval leaves it null.
+20. Manual rejection requires a non-empty `rejection_reason` (`422` otherwise), sets payment `rejected` with `verified_by`/`verified_at`/reason, writes `payment.rejected` audit (previous/new status, reviewer, time, reason), dispatches `PaymentRejected` after commit, and leaves order status unchanged in Phase 05.
 21. Approved and rejected payments are terminal and immutable: no edit/delete path exists, model guards block modification/deletion, and verification metadata can only be written together with a status change. Duplicate approve/reject attempts return `409`.
 22. Subscription activation and invoice generation are not persisted in Phase 05; Phase 06 activates subscriptions synchronously inside the approval transaction, while `PaymentApproved` remains a post-commit hook for later listeners. The only API for approval/rejection is under `auth:sanctum` + `EnsureSuperAdmin` (`/api/admin/payments/{payment}/approve|reject`); no House approval route exists.
 23. A House subscription is created only by `SubscriptionService::activateFromPaidOrder()` inside payment approval (`PaymentVerificationService::approve()`); no HTTP route creates or activates subscriptions manually, and an order must be `paid` and its House active. Activation is idempotent per `subscription_order_id`.
-24. Subscription dates are inclusive: `start_date = today`, `end_date = start_date + duration_days - 1`; access requires status `active`/`trialing` and `end_date >= today`; `remaining_days = max(0, diffInDays(today, end_date) + 1)`; a subscription expires when `end_date < today`.
+24. Subscription dates are inclusive: `start_date = today`, `end_date = start_date + duration_days - 1`; access requires status `active`/`trialing` and either `end_date >= today` or an applicable `grace_ends_at >= today`; `remaining_days` counts through the later of the paid end date and grace end date; a subscription expires when both dates are before today.
 25. Subscription statuses are `pending`, `active`, `expired`, `cancelled`, `suspended`, `trialing`. Allowed transitions: `pending → active | trialing | cancelled | expired`; `trialing → active | expired | cancelled | suspended`; `active → expired | cancelled | suspended`; `suspended → active | expired | cancelled`; `expired`/`cancelled` are terminal. Only `active`/`trialing` grant access. One primary `active` subscription per House is enforced by the service supersession step and a partial unique index `subscriptions_one_active_per_house`; a new activation cancels any existing `active`/`trialing` subscription with reason `Superseded by a new subscription` and writes `subscription.cancelled`.
 26. Subscription `plan_snapshot` and `price_snapshot` are immutable and copied from the paid order/payment at activation; features and limits always come from the snapshot, so later plan edits never change historical access. Subscription identity, dates, and snapshots cannot be updated directly; terminal subscriptions cannot be modified; subscriptions can never be deleted. The only controlled exception is `Subscription::applyRenewalPeriod()` used by the Phase 07 renewal flow to update the period/status and reactivate an expired subscription.
 27. Expiry runs lazily before subscription dashboard/feature checks and via `subscriptions:expire` every minute (`withoutOverlapping`), transitions overdue `active`/`trialing` rows to `expired` with actor `null` and `subscription.expired` audit, and skips inactive Houses. An expired House is blocked from paid feature APIs (`403`, `code = subscription_inactive`) while billing APIs (`/api/house/plans`, `/orders*`, `/payments*`, `/payment-methods`) and `GET /api/house/subscription` remain accessible.
@@ -156,7 +157,8 @@ Notes:
 ## 5. Testing & verification standard
 
 - Backend feature tests use PHPUnit `RefreshDatabase` with SQLite in-memory, JSON requests, and `Origin: http://localhost:3000` in `setUp()`.
-- Each phase adds focused feature tests for authorization, validation, business rules, immutability, and rate limiting where applicable. Current billing suites: `PlanManagementTest`, `PlanPricingApiTest` (Phase 01), `PlanCheckoutTest` (Phase 02), `SubscriptionOrderManagementTest` (Phase 03), `ManualPaymentSystemTest` (Phase 04), `PaymentVerificationTest` (Phase 05), `SubscriptionActivationTest` (Phase 06), `RenewalManagementTest` (Phase 07).
+- Each phase adds focused feature tests for authorization, validation, business rules, immutability, and rate limiting where applicable. Current billing suites: `PlanManagementTest`, `PlanPricingApiTest` (Phase 01), `PlanCheckoutTest` (Phase 02), `SubscriptionOrderManagementTest` (Phase 03), `ManualPaymentSystemTest` (Phase 04), `PaymentVerificationTest` (Phase 05), `SubscriptionActivationTest` (Phase 06), `RenewalManagementTest` (Phase 07), `PlanChangeManagementTest` (Phase 08), `InvoiceBillingHistoryTest` (Phase 09), `NotificationAutomationTest` (Phase 10), and the Phase 11 suites `BillingCalculationTest`, `BillingTenantIsolationTest`, `BillingConcurrencyTest`, `BillingSecurityTest`, `PaymentGatewayManagementTest`, `GatewayCheckoutFlowTest`, `GatewayWebhookTest`, and `AutoRenewalTest`, plus unit tests `MoneyTest` and `BillingCycleTest`.
+- Production deployment, queue, scheduler, storage, logging, monitoring, and backup/recovery procedures are documented in [`docs/deployment.md`](../deployment.md).
 - Required checks before reporting done:
   - `docker compose exec app php artisan test`
   - `php backend/vendor/bin/pint --dirty --format agent` (host) or Pint on changed backend paths inside the app container when the host lacks PHP

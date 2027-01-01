@@ -14,10 +14,10 @@ class PlanChangeController extends Controller
 {
     public function __construct(private readonly PlanChangeService $planChanges) {}
 
-    public function preview(PlanChangePreviewRequest $request, Subscription $subscription): JsonResponse
+    public function preview(PlanChangePreviewRequest $request, int $subscription): JsonResponse
     {
         $preview = $this->planChanges->preview(
-            $subscription,
+            $this->findHouseSubscription($subscription),
             (string) $request->validated('plan_id'),
             (string) $request->validated('billing_cycle'),
             $request->validated('coupon_code'),
@@ -26,7 +26,7 @@ class PlanChangeController extends Controller
         return response()->json(['plan_change' => $preview]);
     }
 
-    public function confirmUpgrade(PlanChangePreviewRequest $request, Subscription $subscription): JsonResponse
+    public function confirmUpgrade(PlanChangePreviewRequest $request, int $subscription): JsonResponse
     {
         $house = tenant();
         $user = $request->user();
@@ -36,7 +36,7 @@ class PlanChangeController extends Controller
         }
 
         $result = $this->planChanges->confirmUpgrade(
-            $subscription,
+            $this->findHouseSubscription($subscription),
             $request->validated(),
             $user,
             $house,
@@ -49,7 +49,7 @@ class PlanChangeController extends Controller
         ], 201);
     }
 
-    public function confirmDowngrade(PlanChangePreviewRequest $request, Subscription $subscription): JsonResponse
+    public function confirmDowngrade(PlanChangePreviewRequest $request, int $subscription): JsonResponse
     {
         $house = tenant();
         $user = $request->user();
@@ -59,7 +59,7 @@ class PlanChangeController extends Controller
         }
 
         $change = $this->planChanges->confirmDowngrade(
-            $subscription,
+            $this->findHouseSubscription($subscription),
             $request->validated(),
             $user,
             $house,
@@ -68,7 +68,7 @@ class PlanChangeController extends Controller
         return response()->json(['plan_change' => $this->payload($change)], 201);
     }
 
-    public function cancel(CancelPlanChangeRequest $request, SubscriptionPlanChange $planChange): JsonResponse
+    public function cancel(CancelPlanChangeRequest $request, int $planChange): JsonResponse
     {
         $house = tenant();
         $user = $request->user();
@@ -77,17 +77,18 @@ class PlanChangeController extends Controller
             abort(403);
         }
 
-        $change = $this->planChanges->cancel($planChange, $user, $house);
+        $change = $this->planChanges->cancel($this->findHousePlanChange($planChange), $user, $house);
 
         return response()->json(['plan_change' => $this->payload($change)]);
     }
 
-    public function index(Subscription $subscription): JsonResponse
+    public function index(int $subscription): JsonResponse
     {
+        $subscriptionModel = $this->findHouseSubscription($subscription);
         $this->planChanges->applyScheduledChanges();
 
         $changes = SubscriptionPlanChange::query()
-            ->where('subscription_id', $subscription->getKey())
+            ->where('subscription_id', $subscriptionModel->getKey())
             ->latest('created_at')
             ->paginate(request()->integer('per_page', 20));
 
@@ -103,6 +104,20 @@ class PlanChangeController extends Controller
                 'total' => $changes->total(),
             ],
         ]);
+    }
+
+    private function findHouseSubscription(int $subscriptionId): Subscription
+    {
+        return Subscription::query()
+            ->whereKey($subscriptionId)
+            ->firstOrFail();
+    }
+
+    private function findHousePlanChange(int $planChangeId): SubscriptionPlanChange
+    {
+        return SubscriptionPlanChange::query()
+            ->whereKey($planChangeId)
+            ->firstOrFail();
     }
 
     /**

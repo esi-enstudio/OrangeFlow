@@ -25,7 +25,7 @@ class InvoiceService
 
     public function generateForApprovedPayment(
         PaymentSubmission $payment,
-        User $actor,
+        ?User $actor = null,
     ): Invoice {
         return DB::transaction(function () use ($payment, $actor): Invoice {
             $lockedPayment = PaymentSubmission::query()
@@ -114,7 +114,7 @@ class InvoiceService
                 'payment_id' => $lockedPayment->getKey(),
                 'plan_id' => $order->plan_id,
                 'plan_price_id' => $order->plan_price_id,
-                'approved_by' => $actor->getKey(),
+                'approved_by' => $actor?->getKey(),
                 'status' => InvoiceStatus::Issued,
                 'currency' => $order->currency,
                 'subtotal' => $subtotal,

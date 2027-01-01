@@ -1,5 +1,6 @@
 <?php
 
+use App\Console\Commands\ProcessAutoRenewals;
 use App\Console\Commands\SendRenewalReminders;
 use App\Http\Middleware\EnsureActiveSubscription;
 use App\Http\Middleware\EnsureFeatureAccess;
@@ -10,6 +11,7 @@ use Illuminate\Http\Request;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withCommands([
+        ProcessAutoRenewals::class,
         SendRenewalReminders::class,
     ])
     ->withRouting(

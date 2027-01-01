@@ -24,3 +24,8 @@ Schedule::command('billing:renewal-reminders')
     ->dailyAt('09:00')
     ->timezone((string) config('billing.notification_timezone', config('app.timezone', 'UTC')))
     ->withoutOverlapping();
+
+Schedule::command('billing:auto-renew')
+    ->dailyAt('01:00')
+    ->timezone((string) config('billing.notification_timezone', config('app.timezone', 'UTC')))
+    ->withoutOverlapping();

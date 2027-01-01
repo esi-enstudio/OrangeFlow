@@ -356,6 +356,19 @@ export async function getHousePlans(): Promise<HousePlan[]> {
   return body.plans.map(parseHousePlan);
 }
 
+export async function getPublicPlans(): Promise<HousePlan[]> {
+  const body = requireRecord(
+    await request(`${apiBaseUrl()}/api/plans`),
+    "The billing service returned an invalid plan list.",
+  );
+
+  if (!Array.isArray(body.plans)) {
+    throw new Error("The billing service returned an invalid plan list.");
+  }
+
+  return body.plans.map(parseHousePlan);
+}
+
 export async function previewCheckout(input: CheckoutInput): Promise<CheckoutPreview> {
   const body = requireRecord(
     await mutate(`${apiBaseUrl()}/api/house/checkout/preview`, input),

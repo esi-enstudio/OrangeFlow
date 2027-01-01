@@ -11,7 +11,7 @@ Full-stack project with a Laravel API and a Next.js frontend.
 
 ## Architecture
 
-- **Backend, queue worker, PostgreSQL, Redis and Nginx** run in Docker (`docker-compose.yml`).
+- **Backend, queue worker, scheduler, PostgreSQL, Redis and Nginx** run in Docker (`docker-compose.yml`).
 - **Frontend** does **not** run in Docker. It runs on the host with `npm run dev`.
 
 ## Ports
@@ -57,7 +57,7 @@ Run these from the project root.
 | Stop | `docker compose stop` |
 | Restart | `docker compose restart` |
 | Status | `docker compose ps` |
-| Logs | `docker compose logs -f` (or `docker compose logs -f app`, `queue`, `nginx`, `postgres`, `redis`) |
+| Logs | `docker compose logs -f` (or `docker compose logs -f app`, `queue`, `scheduler`, `nginx`, `postgres`, `redis`) |
 | Rebuild after Dockerfile or compose change | `docker compose up -d --build` |
 | Down (keeps data volume) | `docker compose down` |
 | Down and delete data volumes | `docker compose down -v` |
@@ -99,7 +99,18 @@ docker compose exec app php artisan optimize:clear
 
 # Check API health
 curl http://localhost:8002/api/health
+
+# List scheduled billing jobs (orders:expire, subscriptions:expire, plan changes, reminders)
+docker compose exec app php artisan schedule:list
+
+# Back up the database (writes to backups/ with a .sha256 checksum)
+scripts/backup-db.sh backups
+
+# Test a restore into a scratch database
+scripts/restore-db.sh backups/<file>.dump orangeflow_restore_test
 ```
+
+Production deployment, environment, queue, scheduler, logging, monitoring, and backup/recovery steps are in [`docs/deployment.md`](docs/deployment.md).
 
 The super-admin signs in at `http://localhost:3000/login`. Store the generated
 temporary password in a password manager; it is hashed in the database and
@@ -128,6 +139,8 @@ OrangeFlow/
 │   ├── docker/nginx/default.conf
 │   └── routes/api.php   # GET /api/health
 ├── frontend/            # Next.js app (host, npm run dev)
+├── scripts/             # backup-db.sh, restore-db.sh
+├── docs/deployment.md   # production deployment and recovery guide
 ├── docker-compose.yml
 └── README.md
 ```
