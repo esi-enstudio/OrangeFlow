@@ -34,6 +34,7 @@ import {
   peekSessionUser,
   type AuthUser,
 } from "@/lib/auth";
+import { loadBillingPaymentsPageData } from "@/lib/billing-payments-page";
 import {
   formatMoney,
   getHouseOrders,
@@ -50,6 +51,18 @@ import {
 
 function getErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
+}
+
+function getSectionErrorMessage(
+  error: unknown,
+  section: string,
+  permission: string,
+): string {
+  if (error instanceof AuthError && error.status === 403) {
+    return `You do not have permission to view ${section}. Ask your House Admin to grant ${permission}.`;
+  }
+
+  return getErrorMessage(error, `Unable to load ${section}.`);
 }
 
 function statusVariant(status: PaymentSubmission["status"]): "orange" | "green" | "violet" {
@@ -155,31 +168,66 @@ export default function BillingPaymentsPage() {
   const [statusFilter, setStatusFilter] = useState("");
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState("");
+  const [ordersError, setOrdersError] = useState("");
+  const [paymentsError, setPaymentsError] = useState("");
 
   const refresh = useCallback(
     async (selectedStatus: string, selectedPage: number) => {
       setLoading(true);
-      try {
-        const [pendingOrders, paymentResult] = await Promise.all([
-          getHouseOrders("pending_payment"),
+      const result = await loadBillingPaymentsPageData(
+        () => getHouseOrders("pending_payment"),
+        () =>
           getHousePayments({
             status: selectedStatus || undefined,
             page: selectedPage,
             perPage: 20,
           }),
-        ]);
-        setOrders(pendingOrders);
-        setPayments(paymentResult.payments);
-        setMeta(paymentResult.meta);
-        setLoadError("");
-      } catch (error) {
-        setLoadError(getErrorMessage(error, "Unable to load payment history."));
-      } finally {
-        setLoading(false);
+      );
+
+      if (result.orders.status === "success") {
+        setOrders(result.orders.data);
+        setOrdersError("");
+      } else {
+        setOrders([]);
+        setOrdersError(
+          getSectionErrorMessage(
+            result.orders.error,
+            "pending orders",
+            "orders.view",
+          ),
+        );
       }
+
+      if (result.payments.status === "success") {
+        setPayments(result.payments.data.payments);
+        setMeta(result.payments.data.meta);
+        setPaymentsError("");
+      } else {
+        setPayments([]);
+        setMeta({ current_page: 1, last_page: 1, per_page: 20, total: 0 });
+        setPaymentsError(
+          getSectionErrorMessage(
+            result.payments.error,
+            "payment history",
+            "payments.view",
+          ),
+        );
+      }
+
+      if (
+        (result.orders.status === "error" &&
+          result.orders.error instanceof AuthError &&
+          result.orders.error.status === 401) ||
+        (result.payments.status === "error" &&
+          result.payments.error instanceof AuthError &&
+          result.payments.error.status === 401)
+      ) {
+        router.replace("/login");
+      }
+
+      setLoading(false);
     },
-    [],
+    [router],
   );
 
   useEffect(() => {
@@ -289,8 +337,6 @@ export default function BillingPaymentsPage() {
           </div>
         </header>
 
-        {loadError && <Alert variant="error">{loadError}</Alert>}
-
         <Card className="min-w-0 overflow-hidden">
           <SectionHeader
             icon={<CheckCircleIcon className="h-4 w-4" />}
@@ -298,7 +344,9 @@ export default function BillingPaymentsPage() {
             description="Pending orders stay active until their payment expiry window closes."
           />
           <div className="p-5">
-            {loading ? (
+            {ordersError ? (
+              <Alert variant="error">{ordersError}</Alert>
+            ) : loading ? (
               <div className="space-y-3" role="status" aria-live="polite">
                 <Skeleton className="h-10 w-full" />
                 <Skeleton className="h-10 w-full" />
@@ -368,6 +416,7 @@ export default function BillingPaymentsPage() {
                   id="payment-status-filter"
                   value={statusFilter}
                   onChange={(event) => handleStatusChange(event.target.value)}
+                  disabled={Boolean(paymentsError)}
                   className="rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-[0.9231rem] text-zinc-800 outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
                 >
                   <option value="">All statuses</option>
@@ -379,7 +428,9 @@ export default function BillingPaymentsPage() {
             }
           />
           <div className="p-5">
-            {loading ? (
+            {paymentsError ? (
+              <Alert variant="error">{paymentsError}</Alert>
+            ) : loading ? (
               <div className="space-y-3" role="status" aria-live="polite">
                 <Skeleton className="h-10 w-full" />
                 <Skeleton className="h-10 w-full" />
