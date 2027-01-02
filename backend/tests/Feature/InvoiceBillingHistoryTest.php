@@ -12,7 +12,9 @@ use App\Models\PaymentMethod;
 use App\Models\PaymentSubmission;
 use App\Models\Plan;
 use App\Models\PlanPrice;
+use App\Models\Subscription;
 use App\Models\SubscriptionOrder;
+use App\Models\SubscriptionRenewal;
 use App\Models\User;
 use App\Services\InvoiceService;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -129,10 +131,137 @@ class InvoiceBillingHistoryTest extends TestCase
             $this->assertSame($invoice->getKey(), $again->getKey());
             $this->assertSame($house->getKey(), $invoice->house_id);
             $this->assertSame($payment->getKey(), $invoice->payment_id);
+            $this->assertSame('1000.00', $invoice->subtotal);
+            $this->assertSame('100.00', $invoice->discount);
+            $this->assertSame('0.00', $invoice->tax);
+            $this->assertSame('900.00', $invoice->total);
             $this->assertSame('900.00', $invoice->paid_amount);
             $this->assertSame('TXN-INVOICE-GENERATION-1', $invoice->transaction_id);
             $this->assertStringStartsWith('INV-20270210-', $invoice->invoice_number);
             $this->assertDatabaseCount('invoices', 1);
+        } finally {
+            setPermissionsTeamId(null);
+            tenancy()->end();
+        }
+    }
+
+    public function test_renewal_invoice_uses_renewal_billing_period(): void
+    {
+        $this->travelTo(Carbon::parse('2027-03-01 10:00:00'));
+
+        $house = House::create(['code' => 'HOUSE-INV-RENEW', 'name' => 'Renewal Invoice House']);
+        $actor = User::factory()->create(['legacy_role' => 'super_admin']);
+        $plan = Plan::factory()->create(['name' => 'Professional', 'slug' => 'professional-renew']);
+        $price = PlanPrice::factory()->create([
+            'plan_id' => $plan->getKey(),
+            'billing_cycle' => 'monthly',
+            'price' => '1000.00',
+            'discount' => '0.00',
+            'duration_days' => 30,
+        ]);
+
+        tenancy()->initialize($house);
+        setPermissionsTeamId($house->getKey());
+
+        try {
+            $initialOrder = SubscriptionOrder::create([
+                'order_number' => 'SO-INV-RENEW-1',
+                'house_id' => $house->getKey(),
+                'plan_id' => $plan->getKey(),
+                'plan_price_id' => $price->getKey(),
+                'status' => SubscriptionOrderStatus::Paid,
+                'order_type' => SubscriptionOrder::TYPE_NEW,
+                'billing_cycle' => 'monthly',
+                'duration_days' => 30,
+                'currency' => 'BDT',
+                'plan_price' => '1000.00',
+                'plan_discount' => '0.00',
+                'subtotal' => '1000.00',
+                'coupon_discount' => '0.00',
+                'tax_amount' => '0.00',
+                'total_amount' => '1000.00',
+                'plan_snapshot' => ['id' => $plan->getKey(), 'name' => 'Professional'],
+                'pricing_snapshot' => ['total' => '1000.00'],
+            ]);
+
+            $subscription = Subscription::create([
+                'house_id' => $house->getKey(),
+                'subscription_order_id' => $initialOrder->getKey(),
+                'plan_id' => $plan->getKey(),
+                'plan_price_id' => $price->getKey(),
+                'status' => 'active',
+                'billing_cycle' => 'monthly',
+                'duration_days' => 30,
+                'currency' => 'BDT',
+                'start_date' => '2027-01-01',
+                'end_date' => '2027-02-28',
+                'activated_at' => now(),
+                'plan_snapshot' => ['id' => $plan->getKey(), 'name' => 'Professional'],
+                'price_snapshot' => ['total' => '1000.00'],
+            ]);
+
+            $renewalOrder = SubscriptionOrder::create([
+                'order_number' => 'SO-INV-RENEW-2',
+                'house_id' => $house->getKey(),
+                'plan_id' => $plan->getKey(),
+                'plan_price_id' => $price->getKey(),
+                'status' => SubscriptionOrderStatus::Paid,
+                'order_type' => SubscriptionOrder::TYPE_RENEWAL,
+                'renewal_subscription_id' => $subscription->getKey(),
+                'billing_cycle' => 'monthly',
+                'duration_days' => 30,
+                'currency' => 'BDT',
+                'plan_price' => '1000.00',
+                'plan_discount' => '0.00',
+                'subtotal' => '1000.00',
+                'coupon_discount' => '0.00',
+                'tax_amount' => '0.00',
+                'total_amount' => '1000.00',
+                'plan_snapshot' => ['id' => $plan->getKey(), 'name' => 'Professional'],
+                'pricing_snapshot' => ['total' => '1000.00'],
+            ]);
+
+            SubscriptionRenewal::create([
+                'house_id' => $house->getKey(),
+                'subscription_id' => $subscription->getKey(),
+                'subscription_order_id' => $renewalOrder->getKey(),
+                'renewal_type' => 'extension',
+                'previous_status' => 'active',
+                'previous_start_date' => '2027-01-01',
+                'previous_end_date' => '2027-02-28',
+                'new_start_date' => '2027-03-01',
+                'new_end_date' => '2027-03-30',
+                'duration_days' => 30,
+                'billing_cycle' => 'monthly',
+                'amount' => '1000.00',
+                'currency' => 'BDT',
+                'plan_snapshot' => ['id' => $plan->getKey(), 'name' => 'Professional'],
+                'price_snapshot' => ['total' => '1000.00'],
+                'approved_by' => $actor->getKey(),
+                'approved_at' => now(),
+            ]);
+
+            $payment = PaymentSubmission::factory()->create([
+                'house_id' => $house->getKey(),
+                'subscription_order_id' => $renewalOrder->getKey(),
+                'payment_method_id' => PaymentMethod::factory()->create()->getKey(),
+                'status' => PaymentStatus::PendingVerification,
+                'amount' => '1000.00',
+                'transaction_id' => 'TXN-INVOICE-RENEW-1',
+                'payment_date' => '2027-03-01',
+            ]);
+            $payment->status = PaymentStatus::Approved;
+            $payment->verified_by = $actor->getKey();
+            $payment->verified_at = now();
+            $payment->save();
+
+            $invoice = app(InvoiceService::class)->generateForApprovedPayment($payment->refresh(), $actor);
+
+            $this->assertSame('2027-03-01', $invoice->billing_period_start?->format('Y-m-d'));
+            $this->assertSame('2027-03-30', $invoice->billing_period_end?->format('Y-m-d'));
+            $this->assertSame('1000.00', $invoice->subtotal);
+            $this->assertSame('0.00', $invoice->discount);
+            $this->assertSame('1000.00', $invoice->total);
         } finally {
             setPermissionsTeamId(null);
             tenancy()->end();

@@ -4,10 +4,11 @@ namespace App\Http\Controllers\Concerns;
 
 use App\Enums\InvoiceStatus;
 use App\Models\Invoice;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 
 trait FormatsInvoicePayloads
 {
-    private function invoicePayload(Invoice $invoice): array
+    private function invoicePayload(Invoice $invoice, string $pdfUrlPrefix = '/api/house/invoices'): array
     {
         return [
             'id' => $invoice->getKey(),
@@ -40,7 +41,28 @@ trait FormatsInvoicePayloads
             'pricing_snapshot' => $invoice->pricing_snapshot,
             'payment_method_snapshot' => $invoice->payment_method_snapshot,
             'issued_at' => $invoice->issued_at?->toIso8601String(),
-            'pdf_url' => "/api/house/invoices/{$invoice->getKey()}/pdf",
+            'pdf_url' => "{$pdfUrlPrefix}/{$invoice->getKey()}/pdf",
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function invoiceListPayload(
+        LengthAwarePaginator $paginator,
+        string $pdfUrlPrefix = '/api/house/invoices',
+    ): array {
+        return [
+            'invoices' => collect($paginator->items())
+                ->map(fn (Invoice $invoice): array => $this->invoicePayload($invoice, $pdfUrlPrefix))
+                ->values()
+                ->all(),
+            'meta' => [
+                'current_page' => $paginator->currentPage(),
+                'last_page' => $paginator->lastPage(),
+                'per_page' => $paginator->perPage(),
+                'total' => $paginator->total(),
+            ],
         ];
     }
 }

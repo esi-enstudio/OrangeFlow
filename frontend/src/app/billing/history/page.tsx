@@ -35,6 +35,21 @@ function planChangeSummary(change: PlanChangeRecord): string {
   return `${oldPlan} → ${newPlan}`;
 }
 
+function formatIsoDate(value: string | null): string {
+  if (!value) return "—";
+  return formatSubscriptionDate(value.slice(0, 10));
+}
+
+function snapshotText(snapshot: Record<string, unknown>, key: string): string {
+  const value = snapshot[key];
+  return typeof value === "string" ? value : "";
+}
+
+function periodLabel(start: string | null, end: string | null): string {
+  if (!start && !end) return "—";
+  return `${formatSubscriptionDate(start)} – ${formatSubscriptionDate(end)}`;
+}
+
 export default function BillingHistoryPage() {
   const router = useRouter();
   const [user, setUser] = useState<AuthUser | null>(() => peekSessionUser() ?? null);
@@ -123,8 +138,33 @@ export default function BillingHistoryPage() {
                 title="All Orders"
                 description={`${history.orders.length} stored subscription order${history.orders.length === 1 ? "" : "s"}.`}
               />
-              <div className="p-5 text-[0.9231rem] text-zinc-600">
-                {history.orders.length === 0 ? "No orders yet." : `${history.orders.length} order records.`}
+              <div className="space-y-2 p-5">
+                {history.orders.length === 0 ? (
+                  <p className="text-[0.9231rem] text-zinc-500">No orders yet.</p>
+                ) : history.orders.map((order) => (
+                  <div
+                    key={order.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-200 p-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-mono text-[0.9231rem] font-medium text-zinc-900">
+                        {order.order_number}
+                      </p>
+                      <p className="text-[0.8462rem] text-zinc-500">
+                        {order.plan_name ?? "Plan"}
+                        {order.billing_cycle ? ` · ${formatSubscriptionCycle(order.billing_cycle)}` : ""}
+                        {" · "}
+                        {formatIsoDate(order.created_at)}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className="text-[0.9231rem] font-medium tabular-nums">
+                        {formatMoney(order.total, order.currency)}
+                      </span>
+                      <Badge variant="violet">{order.status_label || order.status}</Badge>
+                    </div>
+                  </div>
+                ))}
               </div>
             </Card>
 
@@ -134,8 +174,35 @@ export default function BillingHistoryPage() {
                 title="All Payments"
                 description={`${history.payments.length} stored payment record${history.payments.length === 1 ? "" : "s"}.`}
               />
-              <div className="p-5 text-[0.9231rem] text-zinc-600">
-                {history.payments.length === 0 ? "No payments yet." : `${history.payments.length} payment records.`}
+              <div className="space-y-2 p-5">
+                {history.payments.length === 0 ? (
+                  <p className="text-[0.9231rem] text-zinc-500">No payments yet.</p>
+                ) : history.payments.map((payment) => (
+                  <div
+                    key={payment.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-200 p-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-mono text-[0.9231rem] font-medium text-zinc-900">
+                        {payment.transaction_id}
+                      </p>
+                      <p className="text-[0.8462rem] text-zinc-500">
+                        {payment.method_name ?? (payment.channel === "gateway" ? "Online gateway" : "Manual payment")}
+                        {payment.order_number ? ` · ${payment.order_number}` : ""}
+                        {" · "}
+                        {formatSubscriptionDate(payment.payment_date)}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className="text-[0.9231rem] font-medium tabular-nums">
+                        {formatMoney(payment.amount, payment.currency)}
+                      </span>
+                      <Badge variant={payment.status === "approved" ? "green" : payment.status === "rejected" ? "violet" : "orange"}>
+                        {payment.status_label || payment.status}
+                      </Badge>
+                    </div>
+                  </div>
+                ))}
               </div>
             </Card>
 
@@ -151,23 +218,45 @@ export default function BillingHistoryPage() {
                 ) : history.invoices.map((invoice) => (
                   <div
                     key={invoice.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-200 p-3"
+                    className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-zinc-200 p-3"
                   >
-                    <div>
-                      <p className="font-medium">{invoice.invoice_number}</p>
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="font-mono font-medium text-zinc-900">{invoice.invoice_number}</p>
+                        <Badge variant="green">{invoice.status_label}</Badge>
+                      </div>
                       <p className="text-[0.8462rem] text-zinc-500">
-                        {invoice.payment_date ?? invoice.issued_at ?? "Issued"} · {formatMoney(invoice.total, invoice.currency)}
+                        {snapshotText(invoice.plan_snapshot, "name") || "Plan"}
+                        {" · "}
+                        {periodLabel(invoice.billing_period_start, invoice.billing_period_end)}
+                      </p>
+                      <p className="text-[0.8462rem] text-zinc-500">
+                        {snapshotText(invoice.payment_method_snapshot, "name") || "Manual payment"}
+                        {" · "}
+                        {invoice.transaction_id}
+                        {" · "}
+                        {formatSubscriptionDate(invoice.payment_date)}
+                      </p>
+                      <p className="text-[0.8462rem] text-zinc-500">
+                        Subtotal {formatMoney(invoice.subtotal, invoice.currency)}
+                        {" · "}Discount {formatMoney(invoice.discount, invoice.currency)}
+                        {" · "}Tax {formatMoney(invoice.tax, invoice.currency)}
+                        {" · "}Paid {formatMoney(invoice.paid_amount, invoice.currency)}
                       </p>
                     </div>
-                    <Badge variant="green">{invoice.status_label}</Badge>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="small"
-                      onClick={() => void handleDownload(invoice)}
-                    >
-                      Download PDF
-                    </Button>
+                    <div className="flex items-center gap-3">
+                      <span className="text-[0.9231rem] font-semibold tabular-nums">
+                        {formatMoney(invoice.total, invoice.currency)}
+                      </span>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="small"
+                        onClick={() => void handleDownload(invoice)}
+                      >
+                        Download PDF
+                      </Button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -179,8 +268,32 @@ export default function BillingHistoryPage() {
                 title="Subscription Renewals"
                 description={`${history.renewals.length} stored renewal record${history.renewals.length === 1 ? "" : "s"}.`}
               />
-              <div className="p-5 text-[0.9231rem] text-zinc-600">
-                {history.renewals.length === 0 ? "No renewals yet." : `${history.renewals.length} renewal records.`}
+              <div className="space-y-2 p-5">
+                {history.renewals.length === 0 ? (
+                  <p className="text-[0.9231rem] text-zinc-500">No renewals yet.</p>
+                ) : history.renewals.map((renewal) => (
+                  <div
+                    key={renewal.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-200 p-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-medium text-zinc-900">
+                        {renewal.plan_name ?? "Plan"}
+                        {renewal.billing_cycle ? ` · ${formatSubscriptionCycle(renewal.billing_cycle)}` : ""}
+                      </p>
+                      <p className="text-[0.8462rem] text-zinc-500">
+                        {formatSubscriptionDate(renewal.new_start_date)} –{" "}
+                        {formatSubscriptionDate(renewal.new_end_date)}
+                        {renewal.transaction_id ? ` · ${renewal.transaction_id}` : ""}
+                        {" · "}
+                        {formatIsoDate(renewal.approved_at)}
+                      </p>
+                    </div>
+                    <span className="text-[0.9231rem] font-medium tabular-nums">
+                      {formatMoney(renewal.amount, renewal.currency)}
+                    </span>
+                  </div>
+                ))}
               </div>
             </Card>
 

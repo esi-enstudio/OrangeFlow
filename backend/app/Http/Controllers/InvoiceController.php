@@ -3,16 +3,16 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\FormatsInvoicePayloads;
+use App\Http\Controllers\Concerns\RendersInvoicePdf;
 use App\Http\Controllers\Concerns\ResolvesActiveHouse;
 use App\Http\Requests\IndexInvoiceRequest;
 use App\Models\Invoice;
-use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Response;
 
 class InvoiceController extends Controller
 {
-    use FormatsInvoicePayloads, ResolvesActiveHouse;
+    use FormatsInvoicePayloads, RendersInvoicePdf, ResolvesActiveHouse;
 
     public function index(IndexInvoiceRequest $request): JsonResponse
     {
@@ -24,18 +24,7 @@ class InvoiceController extends Controller
             ->orderByDesc('id')
             ->paginate((int) ($data['per_page'] ?? 20));
 
-        return response()->json([
-            'invoices' => collect($paginator->items())
-                ->map(fn (Invoice $invoice): array => $this->invoicePayload($invoice))
-                ->values()
-                ->all(),
-            'meta' => [
-                'current_page' => $paginator->currentPage(),
-                'last_page' => $paginator->lastPage(),
-                'per_page' => $paginator->perPage(),
-                'total' => $paginator->total(),
-            ],
-        ]);
+        return response()->json($this->invoiceListPayload($paginator));
     }
 
     public function show(int $invoice): JsonResponse
@@ -57,14 +46,6 @@ class InvoiceController extends Controller
             ->where('house_id', $house->getKey())
             ->firstOrFail();
 
-        $pdf = Pdf::loadView('invoices.pdf', ['invoice' => $model])
-            ->setPaper('a4', 'portrait');
-
-        return response($pdf->output(), 200, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'attachment; filename="'.$model->invoice_number.'.pdf"',
-            'Cache-Control' => 'private, no-store, max-age=0',
-            'X-Content-Type-Options' => 'nosniff',
-        ]);
+        return $this->invoicePdfResponse($model);
     }
 }

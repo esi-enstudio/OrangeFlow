@@ -12,7 +12,9 @@ use App\Models\PaymentSubmission;
 use App\Models\Subscription;
 use App\Models\SubscriptionOrder;
 use App\Models\SubscriptionPlanChange;
+use App\Models\SubscriptionRenewal;
 use App\Models\User;
+use App\Support\DateValue;
 use App\Support\Money;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -86,8 +88,28 @@ class InvoiceService
                 }
             }
 
-            $billingStart = $subscription?->start_date?->copy()->toDateString();
-            $billingEnd = $subscription?->end_date?->copy()->toDateString();
+            $billingStart = null;
+            $billingEnd = null;
+
+            if ($order->isRenewal()) {
+                $renewal = SubscriptionRenewal::query()
+                    ->where('subscription_order_id', $order->getKey())
+                    ->first();
+
+                if ($renewal !== null) {
+                    $billingStart = DateValue::toDateString($renewal->new_start_date);
+                    $billingEnd = DateValue::toDateString($renewal->new_end_date);
+                }
+            } elseif ($order->isPlanChange()) {
+                // Upgrades apply immediately, so the billed period starts on the approval day.
+                $billingEnd = $subscription?->end_date?->copy()->toDateString();
+                $billingStart = $billingEnd === null ? null : now()->startOfDay()->toDateString();
+            }
+
+            if ($billingStart === null) {
+                $billingStart = $subscription?->start_date?->copy()->toDateString();
+                $billingEnd = $subscription?->end_date?->copy()->toDateString();
+            }
 
             if ($billingStart === null) {
                 $start = $order->created_at?->copy()->startOfDay() ?? now()->startOfDay();
@@ -107,16 +129,19 @@ class InvoiceService
                 ? $lockedPayment->payment_method_snapshot
                 : [];
 
-            $planDiscount = (string) $order->plan_discount;
-            $couponDiscount = (string) $order->coupon_discount;
-            $creditAmount = isset($pricingSnapshot['credit_amount']) && is_numeric($pricingSnapshot['credit_amount'])
-                ? Money::normalize((string) $pricingSnapshot['credit_amount'])
-                : '0.00';
-            $discount = Money::add(Money::add($planDiscount, $couponDiscount), $creditAmount);
-            $tax = (string) $order->tax_amount;
-            $subtotal = (string) $order->subtotal;
-            $total = (string) $order->total_amount;
-            $paidAmount = (string) $lockedPayment->amount;
+            // The invoice subtotal is the gross plan price. The discount is the
+            // effective reduction (plan discount, coupon, and plan-change credit)
+            // so that subtotal + tax - discount always equals the order total.
+            $subtotal = Money::normalize((string) $order->plan_price);
+            $tax = Money::normalize((string) $order->tax_amount);
+            $total = Money::normalize((string) $order->total_amount);
+            $discount = Money::subtract(Money::add($subtotal, $tax), $total);
+
+            if (Money::compare($discount, '0.00') < 0) {
+                $discount = '0.00';
+            }
+
+            $paidAmount = Money::normalize((string) $lockedPayment->amount);
 
             $distributorName = trim((string) config('app.name'));
             if ($distributorName === '' || $distributorName === 'Laravel') {
