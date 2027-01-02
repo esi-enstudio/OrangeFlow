@@ -54,9 +54,9 @@ import {
   type AdminUser,
 } from "@/lib/user-management";
 import {
-  getAdminHouses,
+  getHouseOptions,
   getHouseRoles,
-  type House,
+  type HouseOption,
   type HouseRole,
 } from "@/lib/house-management";
 import {
@@ -142,7 +142,7 @@ export default function AdminUsersPage() {
   const [createdUser, setCreatedUser] = useState<AdminUser | null>(null);
   const [editingUser, setEditingUser] = useState<AdminUser | null>(null);
   const [formModalOpen, setFormModalOpen] = useState(false);
-  const [houseOptions, setHouseOptions] = useState<House[]>([]);
+  const [houseOptions, setHouseOptions] = useState<HouseOption[]>([]);
   const [houseRoles, setHouseRoles] = useState<HouseRole[]>([]);
   const [selectedHouseId, setSelectedHouseId] = useState("");
   const [selectedRoleId, setSelectedRoleId] = useState<number | null>(null);
@@ -244,7 +244,7 @@ export default function AdminUsersPage() {
   const loadHouses = useCallback(async () => {
     setHousesLoading(true);
     try {
-      const houses = await getAdminHouses();
+      const houses = await getHouseOptions();
       setHouseOptions(houses.filter((house) => house.is_active));
     } catch {
       setHouseOptions([]);

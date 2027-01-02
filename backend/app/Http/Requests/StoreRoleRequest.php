@@ -21,9 +21,18 @@ class StoreRoleRequest extends FormRequest
     {
         $house = $this->route('house');
         $houseId = $house instanceof House ? $house->getTenantKey() : $house;
+        if ($houseId === null) {
+            $houseId = $this->input('house_id');
+        }
         $roleId = $this->route('role');
 
         return [
+            'house_id' => [
+                $house === null && $this->isMethod('post') ? 'required' : 'sometimes',
+                'string',
+                Rule::exists('tenants', 'id')->where(fn ($query) => $query->whereNull('archived_at')),
+            ],
+            'description' => ['sometimes', 'nullable', 'string', 'max:2000'],
             'name' => [
                 $this->isMethod('post') ? 'required' : 'sometimes',
                 'string',

@@ -1,10 +1,12 @@
 <?php
 
+use App\Http\Controllers\AdminAuditLogController;
 use App\Http\Controllers\AdminCouponController;
 use App\Http\Controllers\AdminFeatureController;
 use App\Http\Controllers\AdminHouseController;
 use App\Http\Controllers\AdminHouseMemberController;
 use App\Http\Controllers\AdminInvoiceController;
+use App\Http\Controllers\AdminMemberController;
 use App\Http\Controllers\AdminPaymentController;
 use App\Http\Controllers\AdminPaymentGatewayController;
 use App\Http\Controllers\AdminPaymentMethodController;
@@ -238,8 +240,11 @@ Route::middleware([
     EnsureSuperAdmin::class,
     'throttle:60,1,admin',
 ])->prefix('admin')->group(function () {
+    Route::get('/houses/options', [AdminHouseController::class, 'options']);
     Route::get('/houses', [AdminHouseController::class, 'index']);
     Route::post('/houses', [AdminHouseController::class, 'store']);
+    Route::get('/houses/{house}/activity', [AdminHouseController::class, 'activity']);
+    Route::delete('/houses/{house}', [AdminHouseController::class, 'destroy']);
     Route::get('/houses/{house}', [AdminHouseController::class, 'show']);
     Route::patch('/houses/{house}', [AdminHouseController::class, 'update']);
     Route::get('/houses/{house}/members', [AdminHouseMemberController::class, 'index']);
@@ -251,8 +256,18 @@ Route::middleware([
     Route::patch('/houses/{house}/roles/{role}', [AdminRoleController::class, 'update']);
     Route::put('/houses/{house}/roles/{role}/permissions', [AdminRoleController::class, 'syncPermissions']);
     Route::delete('/houses/{house}/roles/{role}', [AdminRoleController::class, 'destroy']);
+    Route::get('/roles', [AdminRoleController::class, 'all']);
+    Route::post('/roles', [AdminRoleController::class, 'storeAdmin']);
+    Route::get('/roles/{role}', [AdminRoleController::class, 'showById']);
+    Route::patch('/roles/{role}', [AdminRoleController::class, 'updateAdmin']);
+    Route::delete('/roles/{role}', [AdminRoleController::class, 'destroyAdmin']);
+    Route::get('/roles/{role}/activity', [AdminRoleController::class, 'activityById']);
+    Route::get('/members', [AdminMemberController::class, 'index']);
+    Route::get('/members/{user}', [AdminMemberController::class, 'show']);
+    Route::get('/audit-logs', [AdminAuditLogController::class, 'index']);
     Route::get('/permissions', [AdminPermissionController::class, 'index']);
     Route::post('/permissions', [AdminPermissionController::class, 'store']);
+    Route::get('/permissions/{permission}', [AdminPermissionController::class, 'show']);
     Route::patch('/permissions/{permission}', [AdminPermissionController::class, 'update']);
     Route::delete('/permissions/{permission}', [AdminPermissionController::class, 'destroy']);
     Route::get('/users', [AdminUserController::class, 'index']);

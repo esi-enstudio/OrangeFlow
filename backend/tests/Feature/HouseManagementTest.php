@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\ActivityLog;
 use App\Models\House;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -268,6 +269,180 @@ class HouseManagementTest extends TestCase
             ->assertForbidden();
 
         $this->assertDatabaseCount('house_user', 0);
+    }
+
+    public function test_house_list_supports_search_filters_sorting_and_pagination(): void
+    {
+        House::create(['code' => 'DH-002', 'name' => 'Bhairab House', 'region' => 'Dhaka', 'district' => 'Kishoreganj', 'cluster' => 'North']);
+        House::create(['code' => 'DH-001', 'name' => 'Alpha House', 'region' => 'Rangpur', 'district' => 'Dinajpur', 'cluster' => 'West']);
+        House::create(['code' => 'DH-003', 'name' => 'Inactive House', 'region' => 'Dhaka', 'district' => 'Bhairab', 'cluster' => 'North', 'is_active' => false]);
+
+        $this->actingAs($this->superAdmin());
+
+        $this->getJson('/api/admin/houses?per_page=2')
+            ->assertOk()
+            ->assertJsonCount(2, 'houses')
+            ->assertJsonPath('houses.0.code', 'DH-001')
+            ->assertJsonPath('meta.total', 3)
+            ->assertJsonPath('meta.last_page', 2)
+            ->assertJsonPath('counts.total', 3)
+            ->assertJsonPath('counts.active', 2)
+            ->assertJsonPath('counts.inactive', 1)
+            ->assertJsonPath('filters.regions', ['Dhaka', 'Rangpur']);
+
+        $this->getJson('/api/admin/houses?status=inactive')
+            ->assertOk()
+            ->assertJsonCount(1, 'houses')
+            ->assertJsonPath('houses.0.code', 'DH-003');
+
+        $this->getJson('/api/admin/houses?region=Dhaka&district=Bhairab&cluster=North')
+            ->assertOk()
+            ->assertJsonCount(1, 'houses')
+            ->assertJsonPath('houses.0.code', 'DH-003');
+
+        $this->getJson('/api/admin/houses?search=bhairab')
+            ->assertOk()
+            ->assertJsonCount(1, 'houses')
+            ->assertJsonPath('houses.0.code', 'DH-002');
+
+        $this->getJson('/api/admin/houses?sort=code&direction=desc')
+            ->assertOk()
+            ->assertJsonPath('houses.0.code', 'DH-003')
+            ->assertJsonPath('houses.1.code', 'DH-002');
+
+        $this->getJson('/api/admin/houses?sort=password')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['sort']);
+    }
+
+    public function test_house_show_includes_member_count_and_activity_log_endpoint(): void
+    {
+        $house = House::create(['code' => 'DH-010', 'name' => 'Activity House']);
+        $member = $this->member();
+        $admin = $this->superAdmin();
+
+        $this->actingAs($admin)
+            ->postJson('/api/admin/houses', [
+                'code' => 'DH-010-A',
+                'name' => 'Created Through API',
+            ])
+            ->assertCreated();
+
+        $this->putJson("/api/admin/houses/{$house->getKey()}/members/{$member->id}")->assertOk();
+
+        $this->getJson("/api/admin/houses/{$house->getKey()}")
+            ->assertOk()
+            ->assertJsonPath('house.members_count', 1)
+            ->assertJsonPath('house.roles_count', 1);
+
+        $createdHouseId = House::query()->where('code', 'DH-010-A')->value('id');
+        $this->getJson("/api/admin/houses/{$createdHouseId}/activity")
+            ->assertOk()
+            ->assertJsonPath('activity.0.event', 'house.created')
+            ->assertJsonPath('activity.0.actor.name', $admin->name);
+    }
+
+    public function test_house_information_changes_are_audited(): void
+    {
+        $admin = $this->superAdmin();
+        $this->actingAs($admin);
+
+        $houseId = $this->postJson('/api/admin/houses', [
+            'code' => 'DH-011',
+            'name' => 'Audited House',
+        ])->assertCreated()->json('house.id');
+
+        $this->patchJson("/api/admin/houses/{$houseId}", ['name' => 'Renamed House'])
+            ->assertOk()
+            ->assertJsonPath('house.name', 'Renamed House');
+
+        $this->patchJson("/api/admin/houses/{$houseId}", ['is_active' => false])
+            ->assertOk()
+            ->assertJsonPath('house.is_active', false);
+
+        $this->assertDatabaseHas('activity_logs', [
+            'user_id' => $admin->id,
+            'event' => 'house.created',
+            'auditable_type' => House::class,
+            'auditable_id' => $houseId,
+        ]);
+        $updatedLog = ActivityLog::query()
+            ->where('event', 'house.updated')
+            ->where('auditable_id', $houseId)
+            ->firstOrFail();
+        $this->assertSame('Audited House', $updatedLog->old_values['name']);
+        $this->assertSame('Renamed House', $updatedLog->new_values['name']);
+        $this->assertDatabaseHas('activity_logs', [
+            'event' => 'house.deactivated',
+            'auditable_id' => $houseId,
+        ]);
+
+        $this->getJson("/api/admin/houses/{$houseId}/activity")
+            ->assertOk()
+            ->assertJsonPath('activity.0.event', 'house.deactivated')
+            ->assertJsonPath('activity.0.actor.name', $admin->name);
+    }
+
+    public function test_house_can_be_archived_only_when_it_has_no_dependencies(): void
+    {
+        $house = House::create(['code' => 'DH-012', 'name' => 'Empty House']);
+        $member = $this->member();
+        $admin = $this->superAdmin();
+        $this->actingAs($admin);
+
+        $this->putJson("/api/admin/houses/{$house->getKey()}/members/{$member->id}")->assertOk();
+
+        $this->deleteJson("/api/admin/houses/{$house->getKey()}")
+            ->assertUnprocessable()
+            ->assertJsonPath('dependencies.members', 1);
+        $this->assertDatabaseHas('tenants', [
+            'id' => $house->getKey(),
+            'archived_at' => null,
+        ]);
+
+        $this->deleteJson("/api/admin/houses/{$house->getKey()}/members/{$member->id}")->assertNoContent();
+
+        $this->deleteJson("/api/admin/houses/{$house->getKey()}")
+            ->assertNoContent();
+        $this->assertDatabaseHas('tenants', ['id' => $house->getKey(), 'is_active' => false]);
+        $this->assertNotNull(House::query()->find($house->getKey())?->archived_at);
+        $this->assertDatabaseHas('activity_logs', [
+            'event' => 'house.archived',
+            'auditable_id' => $house->getKey(),
+        ]);
+
+        $this->getJson('/api/admin/houses')
+            ->assertOk()
+            ->assertJsonCount(0, 'houses')
+            ->assertJsonPath('counts.total', 0);
+        $this->getJson('/api/admin/houses/options')->assertOk()->assertJsonCount(0, 'houses');
+        $this->patchJson("/api/admin/houses/{$house->getKey()}", ['name' => 'Blocked'])->assertUnprocessable();
+        $this->deleteJson("/api/admin/houses/{$house->getKey()}")->assertUnprocessable();
+    }
+
+    public function test_activity_endpoint_is_super_admin_only(): void
+    {
+        $house = House::create(['code' => 'DH-013', 'name' => 'Private Activity']);
+
+        $this->getJson("/api/admin/houses/{$house->getKey()}/activity")->assertUnauthorized();
+
+        $this->actingAs($this->member())
+            ->getJson("/api/admin/houses/{$house->getKey()}/activity")
+            ->assertForbidden();
+    }
+
+    public function test_house_options_exclude_archived_houses(): void
+    {
+        $active = House::create(['code' => 'DH-020', 'name' => 'Active House']);
+        $inactive = House::create(['code' => 'DH-021', 'name' => 'Inactive House', 'is_active' => false]);
+        House::create(['code' => 'DH-022', 'name' => 'Archived House', 'archived_at' => now()]);
+
+        $this->actingAs($this->superAdmin())
+            ->getJson('/api/admin/houses/options')
+            ->assertOk()
+            ->assertJsonCount(2, 'houses')
+            ->assertJsonPath('houses.0.id', $active->getKey())
+            ->assertJsonPath('houses.1.id', $inactive->getKey());
     }
 
     private function superAdmin(): User

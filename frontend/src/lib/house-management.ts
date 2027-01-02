@@ -15,6 +15,8 @@ export interface House {
   longitude: string | null;
   bts_id: string | null;
   is_active: boolean;
+  members_count: number;
+  roles_count: number;
 }
 
 export interface HouseContext {
@@ -41,7 +43,63 @@ export interface HouseMember {
   permissions: string[];
 }
 
-export type HouseInput = Omit<House, "id">;
+export type HouseInput = Omit<House, "id" | "members_count" | "roles_count">;
+
+export interface HouseOption {
+  id: string;
+  name: string;
+  code: string;
+  is_active: boolean;
+}
+
+export interface HouseListMeta {
+  current_page: number;
+  per_page: number;
+  total: number;
+  last_page: number;
+  from: number | null;
+  to: number | null;
+}
+
+export interface HouseListCounts {
+  total: number;
+  active: number;
+  inactive: number;
+}
+
+export interface HouseListFilters {
+  regions: string[];
+  districts: string[];
+  clusters: string[];
+}
+
+export interface HouseListResponse {
+  houses: House[];
+  meta: HouseListMeta;
+  counts: HouseListCounts;
+  filters: HouseListFilters;
+}
+
+export interface HouseListParams {
+  search?: string;
+  status?: "all" | "active" | "inactive";
+  region?: string;
+  district?: string;
+  cluster?: string;
+  sort?: string;
+  direction?: "asc" | "desc";
+  page?: number;
+  per_page?: number;
+}
+
+export interface HouseActivityEntry {
+  id: number;
+  event: string;
+  actor: { id: number; name: string } | null;
+  old_values: Record<string, unknown>;
+  new_values: Record<string, unknown>;
+  created_at: string | null;
+}
 
 function adminUrl(path: string): string {
   return `${apiBaseUrl()}/api/admin/${path}`;
@@ -76,7 +134,9 @@ function parseHouse(value: unknown): House {
     typeof house.id !== "string" ||
     typeof house.code !== "string" ||
     typeof house.name !== "string" ||
-    typeof house.is_active !== "boolean"
+    typeof house.is_active !== "boolean" ||
+    typeof house.members_count !== "number" ||
+    typeof house.roles_count !== "number"
   ) {
     throw new Error(invalidMessage);
   }
@@ -96,6 +156,8 @@ function parseHouse(value: unknown): House {
     latitude: nullableString(house, "latitude", invalidMessage),
     longitude: nullableString(house, "longitude", invalidMessage),
     bts_id: nullableString(house, "bts_id", invalidMessage),
+    members_count: house.members_count,
+    roles_count: house.roles_count,
   };
 }
 
@@ -193,18 +255,184 @@ export async function updateHouseContext(houseId: string): Promise<HouseContext[
   return parseHouseOption(body.house);
 }
 
-export async function getAdminHouses(): Promise<House[]> {
-  const body = requireRecord(await request(adminUrl("houses")), "Invalid House list response.");
-  if (!Array.isArray(body.houses)) throw new Error("Invalid House list response.");
-  return body.houses.map(parseHouse);
+function parseHouseListResponse(body: unknown): HouseListResponse {
+  const record = requireRecord(body, "Invalid House list response.");
+  if (
+    !Array.isArray(record.houses) ||
+    !isRecord(record.meta) ||
+    !isRecord(record.counts) ||
+    !isRecord(record.filters)
+  ) {
+    throw new Error("Invalid House list response.");
+  }
+
+  const meta = record.meta;
+  const counts = record.counts;
+  const filters = record.filters;
+  if (
+    typeof meta.current_page !== "number" ||
+    typeof meta.per_page !== "number" ||
+    typeof meta.total !== "number" ||
+    typeof meta.last_page !== "number" ||
+    (meta.from !== null && typeof meta.from !== "number") ||
+    (meta.to !== null && typeof meta.to !== "number") ||
+    typeof counts.total !== "number" ||
+    typeof counts.active !== "number" ||
+    typeof counts.inactive !== "number" ||
+    !Array.isArray(filters.regions) ||
+    !filters.regions.every((value) => typeof value === "string") ||
+    !Array.isArray(filters.districts) ||
+    !filters.districts.every((value) => typeof value === "string") ||
+    !Array.isArray(filters.clusters) ||
+    !filters.clusters.every((value) => typeof value === "string")
+  ) {
+    throw new Error("Invalid House list response.");
+  }
+
+  return {
+    houses: record.houses.map(parseHouse),
+    meta: {
+      current_page: meta.current_page,
+      per_page: meta.per_page,
+      total: meta.total,
+      last_page: meta.last_page,
+      from: meta.from,
+      to: meta.to,
+    },
+    counts: {
+      total: counts.total,
+      active: counts.active,
+      inactive: counts.inactive,
+    },
+    filters: {
+      regions: filters.regions,
+      districts: filters.districts,
+      clusters: filters.clusters,
+    },
+  };
+}
+
+function parseHouseOptions(body: unknown): HouseOption[] {
+  const record = requireRecord(body, "Invalid House option response.");
+  if (!Array.isArray(record.houses)) throw new Error("Invalid House option response.");
+
+  return record.houses.map((value) => {
+    const house = requireRecord(value, "Invalid House option response.");
+    if (
+      typeof house.id !== "string" ||
+      typeof house.name !== "string" ||
+      typeof house.code !== "string" ||
+      typeof house.is_active !== "boolean"
+    ) {
+      throw new Error("Invalid House option response.");
+    }
+
+    return {
+      id: house.id,
+      name: house.name,
+      code: house.code,
+      is_active: house.is_active,
+    };
+  });
+}
+
+function parseActivityEntry(value: unknown): HouseActivityEntry {
+  const entry = requireRecord(value, "Invalid House activity response.");
+  if (
+    typeof entry.id !== "number" ||
+    typeof entry.event !== "string" ||
+    (entry.actor !== null &&
+      (!isRecord(entry.actor) ||
+        typeof entry.actor.id !== "number" ||
+        typeof entry.actor.name !== "string")) ||
+    !isRecord(entry.old_values) ||
+    !isRecord(entry.new_values) ||
+    (entry.created_at !== null && typeof entry.created_at !== "string")
+  ) {
+    throw new Error("Invalid House activity response.");
+  }
+
+  return {
+    id: entry.id,
+    event: entry.event,
+    actor:
+      entry.actor === null
+        ? null
+        : { id: entry.actor.id as number, name: entry.actor.name as string },
+    old_values: entry.old_values,
+    new_values: entry.new_values,
+    created_at: entry.created_at,
+  };
+}
+
+export async function getAdminHouses(params: HouseListParams = {}): Promise<HouseListResponse> {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null || value === "" || value === "all") continue;
+    query.set(key, String(value));
+  }
+  const suffix = query.size > 0 ? `?${query.toString()}` : "";
+  return parseHouseListResponse(await request(adminUrl(`houses${suffix}`)));
+}
+
+export async function getHouseOptions(): Promise<HouseOption[]> {
+  return parseHouseOptions(await request(adminUrl("houses/options")));
+}
+
+export async function getHouse(houseId: string): Promise<House> {
+  const body = requireRecord(
+    await request(adminUrl(`houses/${encodeURIComponent(houseId)}`)),
+    "Invalid House response.",
+  );
+  return parseHouse(body.house);
 }
 
 export async function saveHouse(input: HouseInput, houseId?: string): Promise<House> {
   const body = requireRecord(
-    await mutate(adminUrl(houseId ? `houses/${houseId}` : "houses"), houseId ? "PATCH" : "POST", input),
+    await mutate(
+      adminUrl(houseId ? `houses/${encodeURIComponent(houseId)}` : "houses"),
+      houseId ? "PATCH" : "POST",
+      input,
+    ),
     "Invalid House response.",
   );
   return parseHouse(body.house);
+}
+
+export function houseToInput(house: House, overrides: Partial<HouseInput> = {}): HouseInput {
+  return {
+    cluster: house.cluster,
+    region: house.region,
+    wh_region: house.wh_region,
+    code: house.code,
+    name: house.name,
+    district: house.district,
+    email: house.email,
+    address: house.address,
+    lifting_date: house.lifting_date,
+    latitude: house.latitude,
+    longitude: house.longitude,
+    bts_id: house.bts_id,
+    is_active: house.is_active,
+    ...overrides,
+  };
+}
+
+export async function archiveHouse(houseId: string): Promise<void> {
+  const token = await csrfToken();
+  await request(adminUrl(`houses/${encodeURIComponent(houseId)}`), {
+    method: "DELETE",
+    headers: { "X-XSRF-TOKEN": token },
+  });
+}
+
+export async function getHouseActivity(houseId: string): Promise<HouseActivityEntry[]> {
+  const body = requireRecord(
+    await request(adminUrl(`houses/${encodeURIComponent(houseId)}/activity`)),
+    "Invalid House activity response.",
+  );
+  if (!Array.isArray(body.activity)) throw new Error("Invalid House activity response.");
+  return body.activity.map(parseActivityEntry);
 }
 
 export async function getHouseMembers(houseId: string): Promise<HouseMember[]> {

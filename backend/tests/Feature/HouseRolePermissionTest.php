@@ -36,10 +36,12 @@ class HouseRolePermissionTest extends TestCase
             ->assertJsonPath('permissions.0.id', $permissionId);
 
         $this->patchJson("/api/admin/permissions/{$permissionId}", [
-            'name' => 'inventory.read',
+            'display_name' => 'Inventory Read',
+            'module' => 'Inventory',
         ])
             ->assertOk()
-            ->assertJsonPath('permission.name', 'inventory.read');
+            ->assertJsonPath('permission.name', 'inventory.view')
+            ->assertJsonPath('permission.display_name', 'Inventory Read');
 
         $this->deleteJson("/api/admin/permissions/{$permissionId}")->assertNoContent();
         $this->assertDatabaseMissing('permissions', ['id' => $permissionId]);

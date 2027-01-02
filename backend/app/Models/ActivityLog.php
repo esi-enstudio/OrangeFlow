@@ -15,6 +15,8 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
     'old_values',
     'new_values',
     'ip_address',
+    'house_id',
+    'reason',
 ])]
 class ActivityLog extends Model
 {

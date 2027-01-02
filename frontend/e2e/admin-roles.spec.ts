@@ -1,0 +1,16 @@
+import { expect, test } from "@playwright/test";
+
+test("role management routes are application routes, not Next.js 404 routes", async ({
+  page,
+}) => {
+  for (const path of [
+    "/admin/roles",
+    "/admin/roles/create",
+    "/admin/roles/example",
+    "/admin/roles/example/edit",
+  ]) {
+    await page.goto(path);
+    await expect(page).not.toHaveURL(/404/);
+    await expect(page.locator("body")).not.toContainText("This page could not be found");
+  }
+});

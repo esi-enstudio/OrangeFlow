@@ -3,6 +3,7 @@
 use App\Console\Commands\ProcessAutoRenewals;
 use App\Console\Commands\SendRenewalReminders;
 use App\Http\Middleware\EnsureActiveSubscription;
+use App\Http\Middleware\EnsureEffectivePermission;
 use App\Http\Middleware\EnsureFeatureAccess;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -25,6 +26,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'subscription.active' => EnsureActiveSubscription::class,
             'subscription.feature' => EnsureFeatureAccess::class,
+            'effective.permission' => EnsureEffectivePermission::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

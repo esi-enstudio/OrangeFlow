@@ -38,6 +38,7 @@ class House extends Tenant
             'longitude',
             'bts_id',
             'is_active',
+            'archived_at',
         ];
     }
 
@@ -52,6 +53,7 @@ class House extends Tenant
             'lifting_date' => 'date:Y-m-d',
             'latitude' => 'decimal:7',
             'longitude' => 'decimal:7',
+            'archived_at' => 'datetime',
         ];
     }
 

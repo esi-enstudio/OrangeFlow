@@ -15,6 +15,7 @@ import {
   DashboardIcon,
   FolderIcon,
   LogOutIcon,
+  LockIcon,
   MenuIcon,
   SearchIcon,
   SlidersIcon,
@@ -43,6 +44,10 @@ export type WorkspaceSection =
   | "Settings"
   | "Profile"
   | "Users"
+  | "Members"
+  | "Roles"
+  | "Permissions"
+  | "Audit Logs"
   | "Houses"
   | "Plans"
   | "Billing"
@@ -80,6 +85,10 @@ const navSections: ReadonlyArray<{ label: string; items: readonly NavItem[] }> =
     label: "Administration",
     items: [
       { name: "Users", icon: UsersIcon, href: "/admin/users" },
+      { name: "Members", icon: UsersIcon, href: "/admin/members" },
+      { name: "Roles", icon: LockIcon, href: "/admin/roles" },
+      { name: "Permissions", icon: LockIcon, href: "/admin/permissions" },
+      { name: "Audit Logs", icon: SlidersIcon, href: "/admin/audit-logs" },
       { name: "Houses", icon: FolderIcon, href: "/admin/houses" },
       { name: "Plans", icon: TrendUpIcon, href: "/admin/plans" },
       {

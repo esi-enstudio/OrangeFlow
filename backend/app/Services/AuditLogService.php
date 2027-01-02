@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\ActivityLog;
+use App\Models\House;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 
@@ -18,7 +19,15 @@ class AuditLogService
         array $oldValues = [],
         array $newValues = [],
         ?User $actor = null,
+        ?string $reason = null,
+        ?string $houseId = null,
     ): ActivityLog {
+        $house = tenant();
+        $subjectHouseId = null;
+        if ($subject !== null && isset($subject->house_id)) {
+            $subjectHouseId = (string) $subject->house_id;
+        }
+
         return ActivityLog::create([
             'user_id' => $actor?->getKey(),
             'event' => $event,
@@ -27,6 +36,13 @@ class AuditLogService
             'old_values' => $oldValues === [] ? null : $oldValues,
             'new_values' => $newValues === [] ? null : $newValues,
             'ip_address' => request()->ip(),
+            'house_id' => $houseId
+                ?? ($subject instanceof House
+                    ? (string) $subject->getKey()
+                    : ($subjectHouseId !== null
+                        ? $subjectHouseId
+                        : ($house instanceof House ? (string) $house->getTenantKey() : null))),
+            'reason' => $reason,
         ]);
     }
 }
