@@ -22,66 +22,62 @@ class SendRenewalReminders extends Command
         $today = Carbon::now($timezone)->startOfDay();
         $sent = 0;
 
-        $subscriptions = Subscription::query()
+        Subscription::query()
             ->withoutGlobalScope(HouseScope::class)
             ->whereIn('status', [
                 SubscriptionStatus::Active->value,
                 SubscriptionStatus::Trialing->value,
             ])
             ->whereNotNull('end_date')
-            ->get();
+            ->orderBy('id')
+            ->chunkById(200, function ($subscriptions) use ($notifications, $timezone, $today, &$sent): void {
+                foreach ($subscriptions as $subscription) {
+                    $endDateString = $subscription->end_date?->toDateString();
+                    if ($endDateString === null) {
+                        continue;
+                    }
 
-        foreach ($subscriptions as $subscription) {
-            $endDate = $subscription->end_date?->copy()->setTimezone($timezone)->startOfDay();
-            if ($endDate === null) {
-                continue;
-            }
+                    // Build the end date in the notification timezone so negative
+                    // UTC offsets never shift the date to the previous day.
+                    $endDate = Carbon::parse($endDateString, $timezone)->startOfDay();
+                    $daysRemaining = (int) $today->diffInDays($endDate, false);
 
-            $daysRemaining = (int) $today->diffInDays($endDate, false);
-            if (! in_array($daysRemaining, [7, 3, 1, 0], true)) {
-                continue;
-            }
+                    if (! in_array($daysRemaining, [7, 3, 1, 0], true)) {
+                        continue;
+                    }
 
-            $house = House::query()->find($subscription->house_id);
-            if ($house === null || ! $house->isActive()) {
-                continue;
-            }
+                    $house = House::query()->find($subscription->house_id);
+                    if ($house === null || ! $house->isActive()) {
+                        continue;
+                    }
 
-            $offset = $daysRemaining === 0 ? 'expiry-date' : (string) $daysRemaining.'d';
-            $baseKey = 'renewal.reminder.'.$offset.':'.$subscription->getKey().':'.$endDate->toDateString();
-            $title = $daysRemaining === 0
-                ? 'Subscription expires today'
-                : "Subscription expires in {$daysRemaining} day".($daysRemaining === 1 ? '' : 's');
-            $planName = is_array($subscription->plan_snapshot)
-                ? ($subscription->plan_snapshot['name'] ?? 'plan')
-                : 'plan';
-            $message = "Your subscription '{$planName}' expires on {$endDate->toDateString()}.";
+                    $offset = $daysRemaining === 0 ? 'expiry-date' : (string) $daysRemaining.'d';
+                    $baseKey = 'renewal.reminder.'.$offset.':'.$subscription->getKey().':'.$endDate->toDateString();
+                    $title = $daysRemaining === 0
+                        ? 'Subscription expires today'
+                        : "Subscription expires in {$daysRemaining} day".($daysRemaining === 1 ? '' : 's');
+                    $planName = is_array($subscription->plan_snapshot)
+                        ? ($subscription->plan_snapshot['name'] ?? 'plan')
+                        : 'plan';
+                    $message = "Your subscription '{$planName}' expires on {$endDate->toDateString()}.";
 
-            $members = $house->members()
-                ->where('users.is_active', true)
-                ->get();
-
-            foreach ($members as $member) {
-                if ($notifications->sendOnce(
-                    $member,
-                    'renewal.reminder',
-                    $title,
-                    $message,
-                    [
-                        'entity_type' => 'subscription',
-                        'entity_id' => $subscription->getKey(),
-                        'subscription_id' => $subscription->getKey(),
-                        'end_date' => $endDate->toDateString(),
-                        'days_remaining' => $daysRemaining,
-                        'action_url' => rtrim((string) config('app.url'), '/').'/billing/renewal',
-                    ],
-                    $baseKey,
-                    $house,
-                )) {
-                    $sent++;
+                    $sent += $notifications->notifyHouseMembers(
+                        $house,
+                        'renewal.reminder',
+                        $title,
+                        $message,
+                        [
+                            'entity_type' => 'subscription',
+                            'entity_id' => $subscription->getKey(),
+                            'subscription_id' => $subscription->getKey(),
+                            'end_date' => $endDate->toDateString(),
+                            'days_remaining' => $daysRemaining,
+                            'action_url' => rtrim((string) config('app.url'), '/').'/billing/renewal',
+                        ],
+                        $baseKey,
+                    );
                 }
-            }
-        }
+            });
 
         $this->info("Sent {$sent} renewal reminder delivery batch(es).");
 

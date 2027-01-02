@@ -58,11 +58,10 @@ class NotificationService
     ): bool {
         $baseKey = $dedupeKey ?? implode(':', [
             $notificationType,
-            $entityType = (string) ($data['entity_type'] ?? 'event'),
+            (string) ($data['entity_type'] ?? 'event'),
             (string) ($data['entity_id'] ?? spl_object_id($notifiable)),
         ]);
 
-        $shouldDispatch = false;
         $dispatched = false;
 
         foreach ($channels as $channel) {
@@ -71,6 +70,7 @@ class NotificationService
             }
 
             $channelKey = $baseKey.':'.$channel;
+            $shouldDispatch = false;
 
             DB::transaction(function () use (
                 &$shouldDispatch,
@@ -97,7 +97,9 @@ class NotificationService
                     return;
                 }
 
-                NotificationDelivery::create([
+                // Insert-ignore prevents two workers from queuing the same
+                // delivery when no row exists yet.
+                $inserted = NotificationDelivery::query()->insertOrIgnore([
                     'dedupe_key' => $channelKey,
                     'house_id' => $house?->getKey(),
                     'user_id' => $notifiable instanceof Model && $notifiable->getKey() !== null
@@ -110,8 +112,11 @@ class NotificationService
                     'status' => 'queued',
                     'attempts' => 1,
                     'queued_at' => now(),
+                    'created_at' => now(),
+                    'updated_at' => now(),
                 ]);
-                $shouldDispatch = true;
+
+                $shouldDispatch = $inserted > 0;
             });
 
             if ($shouldDispatch) {
@@ -127,7 +132,6 @@ class NotificationService
                     ),
                 );
 
-                $shouldDispatch = false;
                 $dispatched = true;
             }
         }

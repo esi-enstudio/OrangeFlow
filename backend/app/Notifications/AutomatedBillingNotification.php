@@ -11,6 +11,14 @@ class AutomatedBillingNotification extends Notification implements ShouldQueue
 {
     use Queueable;
 
+    /**
+     * Retry failed deliveries with a growing delay before marking them failed.
+     */
+    public int $tries = 3;
+
+    /** @var array<int, int> */
+    public array $backoff = [60, 300, 900];
+
     public function __construct(
         public readonly string $notificationType,
         public readonly string $title,

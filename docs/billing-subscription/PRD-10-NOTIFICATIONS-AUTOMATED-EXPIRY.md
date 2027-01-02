@@ -13,15 +13,21 @@ SMS and WhatsApp are reserved for future integrations and do not add provider de
 
 ## Duplicate prevention
 
-`notification_deliveries` stores one row per notification and channel with a unique dedupe key. Statuses are `queued`, `sent`, and `failed`.
+`notification_deliveries` stores one row per notification, recipient, and channel with a unique dedupe key. Statuses are `queued`, `sent`, and `failed`.
 
-Sent deliveries are not dispatched again. Failed deliveries can be marked queued and retried.
+- House events dedupe per member (`...:user:{id}`) so every active member receives one delivery.
+- Insert-ignore protects against two workers queuing the same delivery at the same time.
+- Sent deliveries are not dispatched again.
+
+## Retry and failure logging
+
+`AutomatedBillingNotification` is queued with `tries = 3` and backoff `[60, 300, 900]` seconds. A failed attempt marks the delivery `failed` and stores the error text (up to 5000 characters). A later successful retry marks it `sent`. Failed deliveries can also be marked `queued` and retried through `NotificationService::sendOnce`.
 
 ## Renewal reminders
 
-`billing:renewal-reminders` runs daily at 09:00 using `BILLING_NOTIFICATION_TIMEZONE` (default `UTC`).
+`billing:renewal-reminders` runs daily at 09:00 using `BILLING_NOTIFICATION_TIMEZONE` (default `UTC`). The subscription end date is parsed in the configured timezone, so negative UTC offsets never shift the date.
 
-Active/trialing subscriptions receive one duplicate-safe batch per:
+Active/trialing subscriptions receive one duplicate-safe batch per active House member at:
 
 - 7 days before expiry
 - 3 days before expiry
@@ -38,7 +44,7 @@ When a subscription transitions to expired, a one-time `subscription.expired` no
 
 Notifications are sent for:
 
-- Payment submitted, approved, rejected
+- Payment submitted, approved, rejected (includes rejection reason)
 - Invoice generated
 - Subscription activated, renewed, suspended, expired
 - Plan upgrade and downgrade
