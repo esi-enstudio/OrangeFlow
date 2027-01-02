@@ -2,13 +2,15 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\House;
+use App\Http\Controllers\Concerns\ResolvesActiveHouse;
 use App\Models\PaymentGateway;
 use App\Services\PaymentGatewayManager;
 use Illuminate\Http\JsonResponse;
 
 class HousePaymentGatewayController extends Controller
 {
+    use ResolvesActiveHouse;
+
     public function __construct(
         private readonly PaymentGatewayManager $manager,
     ) {}
@@ -49,14 +51,5 @@ class HousePaymentGatewayController extends Controller
             ->all();
 
         return response()->json(['payment_gateways' => $gateways]);
-    }
-
-    private function activeHouse(): House
-    {
-        $house = tenant();
-
-        abort_unless($house instanceof House && $house->isActive(), 403, 'Forbidden.');
-
-        return $house;
     }
 }

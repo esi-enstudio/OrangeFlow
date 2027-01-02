@@ -52,7 +52,11 @@ class PaymentMethodLogoService
             return;
         }
 
-        $this->disk()->delete($path);
+        try {
+            $this->disk()->delete($path);
+        } catch (\Throwable) {
+            // Cleanup failures must not mask the original request outcome.
+        }
     }
 
     private function disk(): Filesystem

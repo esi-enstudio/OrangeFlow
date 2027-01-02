@@ -2,9 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\ResolvesActiveHouse;
 use App\Http\Requests\InitiateGatewayCheckoutRequest;
 use App\Models\GatewayCheckout;
-use App\Models\House;
 use App\Models\PaymentGateway;
 use App\Models\SubscriptionOrder;
 use App\Services\GatewayCheckoutService;
@@ -12,6 +12,8 @@ use Illuminate\Http\JsonResponse;
 
 class GatewayCheckoutController extends Controller
 {
+    use ResolvesActiveHouse;
+
     public function store(
         InitiateGatewayCheckoutRequest $request,
         int $order,
@@ -52,14 +54,5 @@ class GatewayCheckoutController extends Controller
             ],
             'initiated_at' => $checkout->initiated_at?->toIso8601String(),
         ];
-    }
-
-    private function activeHouse(): House
-    {
-        $house = tenant();
-
-        abort_unless($house instanceof House && $house->isActive(), 403, 'Forbidden.');
-
-        return $house;
     }
 }

@@ -3,14 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\FormatsOrderPayloads;
+use App\Http\Controllers\Concerns\ResolvesActiveHouse;
 use App\Http\Requests\CheckoutRequest;
-use App\Models\House;
 use App\Services\CheckoutService;
 use Illuminate\Http\JsonResponse;
 
 class CheckoutController extends Controller
 {
     use FormatsOrderPayloads;
+    use ResolvesActiveHouse;
 
     public function preview(CheckoutRequest $request, CheckoutService $checkoutService): JsonResponse
     {
@@ -41,14 +42,5 @@ class CheckoutController extends Controller
         );
 
         return response()->json(['order' => $this->orderPayload($order)], 201);
-    }
-
-    private function activeHouse(): House
-    {
-        $house = tenant();
-
-        abort_unless($house instanceof House && $house->isActive(), 403, 'Forbidden.');
-
-        return $house;
     }
 }

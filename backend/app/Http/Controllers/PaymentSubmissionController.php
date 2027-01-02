@@ -4,10 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Exceptions\PaymentProofStorageException;
 use App\Http\Controllers\Concerns\FormatsPaymentPayloads;
+use App\Http\Controllers\Concerns\ResolvesActiveHouse;
 use App\Http\Requests\IndexPaymentRequest;
 use App\Http\Requests\ShowPaymentRequest;
 use App\Http\Requests\StorePaymentRequest;
-use App\Models\House;
 use App\Models\PaymentSubmission;
 use App\Models\SubscriptionOrder;
 use App\Services\PaymentProofService;
@@ -19,6 +19,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class PaymentSubmissionController extends Controller
 {
     use FormatsPaymentPayloads;
+    use ResolvesActiveHouse;
 
     public function index(IndexPaymentRequest $request): JsonResponse
     {
@@ -110,15 +111,6 @@ class PaymentSubmissionController extends Controller
         $this->activeHouse();
 
         return $proofs->response($this->findHousePayment($payment));
-    }
-
-    private function activeHouse(): House
-    {
-        $house = tenant();
-
-        abort_unless($house instanceof House && $house->isActive(), 403, 'Forbidden.');
-
-        return $house;
     }
 
     private function findHousePayment(int $paymentId): PaymentSubmission

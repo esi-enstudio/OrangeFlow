@@ -1,6 +1,6 @@
 # PRD 04 — Manual Payment System
 
-Status: Implemented (backend APIs, secure proof storage, payment submission/history, Super Admin and House UI, tests).
+Status: Implemented and reviewed (backend APIs, secure proof storage, payment submission/history, Super Admin and House UI, PHPUnit tests, Playwright coverage).
 
 Related: [Master PRD](PRD-00-MASTER.md) · [PRD 01 — Plan & Pricing Management](PRD-01-PLAN-PRICING.md) · [PRD 02 — Plan Selection & Checkout](PRD-02-PLAN-SELECTION-CHECKOUT.md) · [PRD 03 — Subscription Order Management](PRD-03-SUBSCRIPTION-ORDER-MANAGEMENT.md)
 
@@ -410,6 +410,7 @@ Errors:
 - `/billing/checkout` — confirmation success now links "Continue to payment" to the submit page for the created order.
 - `WorkspaceLayout` navigation adds Billing → Payments (House) and Administration → Payment Methods (Super Admin); `page-title.ts` registers new routes.
 - Maintained 13px base font, orange-600 accent, zinc neutrals, white cards with 1px zinc-200 borders and rounded-xl corners.
+- Shared code after review: `ResolvesActiveHouse` controller concern replaces nine duplicate active-House guards; `NormalizesPaymentMethodInput` request concern removes duplicate normalization in create/update requests; `PaymentMethod::resolvedType()` and `PaymentMethod::submissionSnapshot()` centralize enum resolution and snapshot shape; `PaymentSubmissionService` uses shared validation guards for pre-check and locked re-check; logo cleanup failures do not mask successful DB updates; the submit page shares one data-loading helper between initial load and retry.
 
 ## 13. Tests & verification
 
@@ -422,12 +423,15 @@ New feature suite `backend/tests/Feature/ManualPaymentSystemTest.php` (6 tests, 
 5. Overdue/expired order rejects payment with `409`, persists expiry/audit, creates no submission.
 6. Payment submission immutability/permanence: amount/transaction edits throw, delete throws, approval via model allowed once (for future service), terminal status cannot change back.
 
+Browser coverage: `frontend/e2e/manual-payments.spec.ts` (shared API helpers in `frontend/e2e/support/api.ts`, proof/logo fixture in `frontend/e2e/fixtures/payment-proof.png`). The spec runs the Super Admin payment-method UI flow (create bKash method with logo, active/inactive toggle, validation), verifies inactive methods are hidden from the House API, then runs the House Admin flow: pending order link, conditional sender number, amount-mismatch `422`, valid proof submission to `payment_submitted`/`pending_verification`, authenticated proof viewer, no House approve route (`404`), and inactive subscription check. It needs the four `E2E_*` account variables; the House Admin account must have no unresolved order, and the spec skips when credentials are absent.
+
 Verification run:
 
-- `docker compose exec -T app php artisan test` → 189 passed (1697 assertions).
-- `docker compose exec -T app vendor/bin/pint` on all changed backend files → clean (one formatting fix).
+- `docker compose exec -T app php artisan test` → 265 passed (3642 assertions), including `ManualPaymentSystemTest` (6 tests, 276 assertions).
+- `php backend/vendor/bin/pint --dirty --format agent` on changed backend files → clean.
 - `cd frontend && npm run lint` → passed.
 - `cd frontend && npm run build` → passed; new routes `/admin/payment-methods`, `/billing/payments`, `/billing/payments/submit` build successfully.
+- `cd frontend && npx playwright test e2e/manual-payments.spec.ts` with temporary local Super Admin/House Admin accounts → 1 passed. Temporary accounts and E2E data were removed after the run.
 
 ## 14. Deployment / operational notes
 

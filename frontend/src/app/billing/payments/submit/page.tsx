@@ -79,6 +79,15 @@ function localDateString(): string {
   return `${now.getFullYear()}-${month}-${day}`;
 }
 
+async function fetchPaymentPageData(targetOrderId: number) {
+  const [orderResult, methodResult] = await Promise.all([
+    getHouseOrder(targetOrderId),
+    getHousePaymentMethods(),
+  ]);
+
+  return { orderResult, methodResult };
+}
+
 function FieldError({ id, message }: { id: string; message?: string }) {
   if (!message) return null;
 
@@ -162,12 +171,8 @@ function SubmitPaymentContent() {
 
   const loadData = useCallback(
     async (targetOrderId: number) => {
-      setLoading(true);
       try {
-        const [orderResult, methodResult] = await Promise.all([
-          getHouseOrder(targetOrderId),
-          getHousePaymentMethods(),
-        ]);
+        const { orderResult, methodResult } = await fetchPaymentPageData(targetOrderId);
         setOrder(orderResult);
         setAmount(orderResult.total);
         setMethods(methodResult.methods);
@@ -190,8 +195,8 @@ function SubmitPaymentContent() {
     if (authState !== "ready" || orderId === null) return;
 
     let active = true;
-    Promise.all([getHouseOrder(orderId), getHousePaymentMethods()])
-      .then(([orderResult, methodResult]) => {
+    fetchPaymentPageData(orderId)
+      .then(({ orderResult, methodResult }) => {
         if (!active) return;
         setOrder(orderResult);
         setAmount(orderResult.total);
@@ -422,7 +427,9 @@ function SubmitPaymentContent() {
                 type="button"
                 variant="secondary"
                 onClick={() => {
-                  if (orderId !== null) void loadData(orderId);
+                  if (orderId === null) return;
+                  setLoading(true);
+                  void loadData(orderId);
                 }}
               >
                 Retry

@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Enums\PaymentMethodType;
+use App\Http\Requests\Concerns\NormalizesPaymentMethodInput;
 use App\Models\PaymentMethod;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -10,6 +11,8 @@ use Illuminate\Validation\Rule;
 
 class StorePaymentMethodRequest extends FormRequest
 {
+    use NormalizesPaymentMethodInput;
+
     /**
      * Determine if the user is authorized to make this request.
      */
@@ -20,30 +23,7 @@ class StorePaymentMethodRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        $input = [];
-
-        if (is_string($this->input('name'))) {
-            $input['name'] = trim($this->input('name'));
-        }
-
-        if (is_string($this->input('payment_type'))) {
-            $input['payment_type'] = strtolower(trim($this->input('payment_type')));
-        }
-
-        if (is_string($this->input('account_number'))) {
-            $input['account_number'] = trim($this->input('account_number'));
-        }
-
-        if (is_string($this->input('account_type'))) {
-            $input['account_type'] = trim($this->input('account_type'));
-        }
-
-        if (is_string($this->input('instructions'))) {
-            $instructions = trim($this->input('instructions'));
-            $input['instructions'] = $instructions === '' ? null : $instructions;
-        }
-
-        $this->merge($input);
+        $this->normalizePaymentMethodInput();
     }
 
     /**

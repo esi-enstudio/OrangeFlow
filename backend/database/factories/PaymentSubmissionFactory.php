@@ -36,17 +36,7 @@ class PaymentSubmissionFactory extends Factory
             'proof_path' => null,
             'proof_size' => null,
             'proof_mime' => null,
-            'payment_method_snapshot' => [
-                'id' => $method->getKey(),
-                'name' => $method->name,
-                'payment_type' => $method->payment_type->value,
-                'payment_type_label' => $method->payment_type->label(),
-                'account_number' => $method->account_number,
-                'account_type' => $method->account_type,
-                'instructions' => $method->instructions,
-                'logo_url' => null,
-                'requires_sender_number' => $method->requiresSenderNumber(),
-            ],
+            'payment_method_snapshot' => $method->submissionSnapshot(),
         ];
     }
 }

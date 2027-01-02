@@ -3,8 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\FormatsInvoicePayloads;
+use App\Http\Controllers\Concerns\ResolvesActiveHouse;
 use App\Http\Requests\IndexInvoiceRequest;
-use App\Models\House;
 use App\Models\Invoice;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\JsonResponse;
@@ -12,7 +12,7 @@ use Illuminate\Http\Response;
 
 class InvoiceController extends Controller
 {
-    use FormatsInvoicePayloads;
+    use FormatsInvoicePayloads, ResolvesActiveHouse;
 
     public function index(IndexInvoiceRequest $request): JsonResponse
     {
@@ -66,13 +66,5 @@ class InvoiceController extends Controller
             'Cache-Control' => 'private, no-store, max-age=0',
             'X-Content-Type-Options' => 'nosniff',
         ]);
-    }
-
-    private function activeHouse(): House
-    {
-        $house = tenant();
-        abort_unless($house instanceof House && $house->isActive(), 403, 'Forbidden.');
-
-        return $house;
     }
 }

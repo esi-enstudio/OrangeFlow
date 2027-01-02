@@ -48,9 +48,38 @@ class PaymentMethod extends Model
         $query->where('is_active', true);
     }
 
+    public function resolvedType(): PaymentMethodType
+    {
+        return $this->payment_type instanceof PaymentMethodType
+            ? $this->payment_type
+            : PaymentMethodType::from((string) $this->payment_type);
+    }
+
     public function requiresSenderNumber(): bool
     {
-        return $this->payment_type->requiresSenderNumber();
+        return $this->resolvedType()->requiresSenderNumber();
+    }
+
+    /**
+     * Immutable snapshot stored on payment submissions at submit time.
+     *
+     * @return array<string, mixed>
+     */
+    public function submissionSnapshot(): array
+    {
+        $type = $this->resolvedType();
+
+        return [
+            'id' => $this->getKey(),
+            'name' => $this->name,
+            'payment_type' => $type->value,
+            'payment_type_label' => $type->label(),
+            'account_number' => $this->account_number,
+            'account_type' => $this->account_type,
+            'instructions' => $this->instructions,
+            'logo_url' => $this->logoUrl(),
+            'requires_sender_number' => $type->requiresSenderNumber(),
+        ];
     }
 
     public function logoUrl(): ?string

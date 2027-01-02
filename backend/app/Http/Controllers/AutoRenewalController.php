@@ -2,15 +2,12 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\GatewayCheckoutStatus;
 use App\Exceptions\GatewayException;
+use App\Http\Controllers\Concerns\ResolvesActiveHouse;
 use App\Http\Requests\GatewayAutoRenewalRequest;
-use App\Models\GatewayCheckout;
 use App\Models\GatewayPaymentToken;
-use App\Models\House;
 use App\Models\PaymentGateway;
 use App\Models\Subscription;
-use App\Models\SubscriptionAutoRenewal;
 use App\Services\AutoRenewalService;
 use App\Services\PaymentGatewayManager;
 use Illuminate\Http\JsonResponse;
@@ -18,6 +15,8 @@ use Illuminate\Http\Request;
 
 class AutoRenewalController extends Controller
 {
+    use ResolvesActiveHouse;
+
     public function __construct(
         private readonly AutoRenewalService $autoRenewals,
         private readonly PaymentGatewayManager $manager,
@@ -102,15 +101,6 @@ class AutoRenewalController extends Controller
             ->filter()
             ->values()
             ->all();
-    }
-
-    private function activeHouse(): House
-    {
-        $house = tenant();
-
-        abort_unless($house instanceof House && $house->isActive(), 403, 'Forbidden.');
-
-        return $house;
     }
 
     private function findHouseSubscription(int $subscriptionId): Subscription

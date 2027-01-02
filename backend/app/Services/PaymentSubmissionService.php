@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Enums\PaymentMethodType;
 use App\Enums\PaymentStatus;
 use App\Enums\SubscriptionOrderStatus;
 use App\Exceptions\InvalidOrderStatusTransitionException;
@@ -38,21 +37,12 @@ class PaymentSubmissionService
         ?UploadedFile $screenshot,
         User $actor,
     ): PaymentSubmission {
-        $method = PaymentMethod::query()->find((int) $data['payment_method_id']);
-
-        if ($method === null || ! $method->is_active) {
-            throw ValidationException::withMessages([
-                'payment_method_id' => ['The selected payment method is not available.'],
-            ]);
-        }
+        $method = $this->availableMethod(
+            PaymentMethod::query()->find((int) $data['payment_method_id']),
+        );
 
         $senderNumber = $this->normalizeNullableString($data['sender_number'] ?? null);
-
-        if ($method->requiresSenderNumber() && $senderNumber === null) {
-            throw ValidationException::withMessages([
-                'sender_number' => ['Sender number is required for this payment method.'],
-            ]);
-        }
+        $this->assertSenderNumber($method, $senderNumber);
 
         if ((bool) config('billing.payment_screenshot_required', true) && $screenshot === null) {
             throw ValidationException::withMessages([
@@ -61,21 +51,10 @@ class PaymentSubmissionService
         }
 
         $amount = Money::normalize((string) $data['amount']);
-        $orderTotal = Money::normalize((string) $order->total_amount);
-
-        if (Money::compare($amount, $orderTotal) !== 0) {
-            throw ValidationException::withMessages([
-                'amount' => ['The payment amount must match the order total.'],
-            ]);
-        }
+        $this->assertAmountMatchesOrder($amount, (string) $order->total_amount);
 
         $transactionId = $this->normalizeTransactionId((string) $data['transaction_id']);
-
-        if ($this->transactionIdExists($transactionId)) {
-            throw ValidationException::withMessages([
-                'transaction_id' => ['This transaction ID has already been submitted.'],
-            ]);
-        }
+        $this->assertTransactionIdAvailable($transactionId);
 
         $proofContents = null;
         $proofPath = null;
@@ -124,34 +103,16 @@ class PaymentSubmissionService
                     return null;
                 }
 
-                $lockedMethod = PaymentMethod::query()
-                    ->whereKey((int) $data['payment_method_id'])
-                    ->lockForUpdate()
-                    ->first();
+                $lockedMethod = $this->availableMethod(
+                    PaymentMethod::query()
+                        ->whereKey((int) $data['payment_method_id'])
+                        ->lockForUpdate()
+                        ->first(),
+                );
 
-                if ($lockedMethod === null || ! $lockedMethod->is_active) {
-                    throw ValidationException::withMessages([
-                        'payment_method_id' => ['The selected payment method is not available.'],
-                    ]);
-                }
-
-                if ($lockedMethod->requiresSenderNumber() && $senderNumber === null) {
-                    throw ValidationException::withMessages([
-                        'sender_number' => ['Sender number is required for this payment method.'],
-                    ]);
-                }
-
-                if (Money::compare($amount, (string) $lockedOrder->total_amount) !== 0) {
-                    throw ValidationException::withMessages([
-                        'amount' => ['The payment amount must match the order total.'],
-                    ]);
-                }
-
-                if ($this->transactionIdExists($transactionId)) {
-                    throw ValidationException::withMessages([
-                        'transaction_id' => ['This transaction ID has already been submitted.'],
-                    ]);
-                }
+                $this->assertSenderNumber($lockedMethod, $senderNumber);
+                $this->assertAmountMatchesOrder($amount, (string) $lockedOrder->total_amount);
+                $this->assertTransactionIdAvailable($transactionId);
 
                 $updatedOrder = $this->orders->markPaymentSubmitted($lockedOrder, $actor);
 
@@ -170,7 +131,7 @@ class PaymentSubmissionService
                     'proof_path' => $proofPath,
                     'proof_size' => $proofContents !== null ? strlen($proofContents) : null,
                     'proof_mime' => $proofContents !== null ? 'image/webp' : null,
-                    'payment_method_snapshot' => $this->methodSnapshot($lockedMethod),
+                    'payment_method_snapshot' => $lockedMethod->submissionSnapshot(),
                 ]);
 
                 if ($proofContents !== null && $proofPath !== null) {
@@ -242,6 +203,44 @@ class PaymentSubmissionService
         return $payment;
     }
 
+    private function availableMethod(?PaymentMethod $method): PaymentMethod
+    {
+        if ($method === null || ! $method->is_active) {
+            throw ValidationException::withMessages([
+                'payment_method_id' => ['The selected payment method is not available.'],
+            ]);
+        }
+
+        return $method;
+    }
+
+    private function assertSenderNumber(PaymentMethod $method, ?string $senderNumber): void
+    {
+        if ($method->requiresSenderNumber() && $senderNumber === null) {
+            throw ValidationException::withMessages([
+                'sender_number' => ['Sender number is required for this payment method.'],
+            ]);
+        }
+    }
+
+    private function assertAmountMatchesOrder(string $amount, string $orderTotal): void
+    {
+        if (Money::compare($amount, $orderTotal) !== 0) {
+            throw ValidationException::withMessages([
+                'amount' => ['The payment amount must match the order total.'],
+            ]);
+        }
+    }
+
+    private function assertTransactionIdAvailable(string $transactionId): void
+    {
+        if ($this->transactionIdExists($transactionId)) {
+            throw ValidationException::withMessages([
+                'transaction_id' => ['This transaction ID has already been submitted.'],
+            ]);
+        }
+    }
+
     private function transactionIdExists(string $transactionId): bool
     {
         return PaymentSubmission::query()
@@ -264,28 +263,6 @@ class PaymentSubmissionService
         $trimmed = trim($value);
 
         return $trimmed === '' ? null : $trimmed;
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function methodSnapshot(PaymentMethod $method): array
-    {
-        $type = $method->payment_type instanceof PaymentMethodType
-            ? $method->payment_type
-            : PaymentMethodType::from((string) $method->payment_type);
-
-        return [
-            'id' => $method->getKey(),
-            'name' => $method->name,
-            'payment_type' => $type->value,
-            'payment_type_label' => $type->label(),
-            'account_number' => $method->account_number,
-            'account_type' => $method->account_type,
-            'instructions' => $method->instructions,
-            'logo_url' => $method->logoUrl(),
-            'requires_sender_number' => $type->requiresSenderNumber(),
-        ];
     }
 
     private function dateString(mixed $date): ?string

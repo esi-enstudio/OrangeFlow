@@ -15,9 +15,7 @@ trait FormatsPaymentPayloads
      */
     protected function paymentMethodPayload(PaymentMethod $method): array
     {
-        $type = $method->payment_type instanceof PaymentMethodType
-            ? $method->payment_type
-            : PaymentMethodType::from((string) $method->payment_type);
+        $type = $method->resolvedType();
 
         return [
             'id' => $method->getKey(),

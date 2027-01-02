@@ -4,7 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\SubscriptionStatus;
 use App\Http\Controllers\Concerns\FormatsSubscriptionPayloads;
-use App\Models\House;
+use App\Http\Controllers\Concerns\ResolvesActiveHouse;
 use App\Models\Subscription;
 use App\Services\SubscriptionService;
 use Illuminate\Http\JsonResponse;
@@ -13,6 +13,7 @@ use Illuminate\Http\Request;
 class HouseSubscriptionController extends Controller
 {
     use FormatsSubscriptionPayloads;
+    use ResolvesActiveHouse;
 
     public function show(SubscriptionService $subscriptions): JsonResponse
     {
@@ -60,15 +61,6 @@ class HouseSubscriptionController extends Controller
                 'remaining_days' => $subscription->remainingDays(),
             ],
         ]);
-    }
-
-    private function activeHouse(): House
-    {
-        $house = tenant();
-
-        abort_unless($house instanceof House && $house->isActive(), 403, 'Forbidden.');
-
-        return $house;
     }
 
     private function requestSubscription(Request $request): Subscription

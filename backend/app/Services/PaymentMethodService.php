@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Enums\PaymentMethodType;
 use App\Models\PaymentMethod;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
@@ -159,9 +158,7 @@ class PaymentMethodService
      */
     public function snapshot(PaymentMethod $method): array
     {
-        $type = $method->payment_type instanceof PaymentMethodType
-            ? $method->payment_type
-            : PaymentMethodType::from((string) $method->payment_type);
+        $type = $method->resolvedType();
 
         return [
             'name' => $method->name,
