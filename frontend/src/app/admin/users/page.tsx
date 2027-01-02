@@ -35,6 +35,7 @@ import {
   UploadIcon,
   UserIcon,
   UsersIcon,
+  XIcon,
 } from "@/components/icons";
 import {
   AuthError,
@@ -52,6 +53,12 @@ import {
   uploadAdminUserAvatar,
   type AdminUser,
 } from "@/lib/user-management";
+import {
+  getAdminHouses,
+  getHouseRoles,
+  type House,
+  type HouseRole,
+} from "@/lib/house-management";
 import {
   filterAdminUsers,
   type UserStatusFilter,
@@ -134,6 +141,14 @@ export default function AdminUsersPage() {
   const [pageSuccess, setPageSuccess] = useState("");
   const [createdUser, setCreatedUser] = useState<AdminUser | null>(null);
   const [editingUser, setEditingUser] = useState<AdminUser | null>(null);
+  const [formModalOpen, setFormModalOpen] = useState(false);
+  const [houseOptions, setHouseOptions] = useState<House[]>([]);
+  const [houseRoles, setHouseRoles] = useState<HouseRole[]>([]);
+  const [selectedHouseId, setSelectedHouseId] = useState("");
+  const [selectedRoleId, setSelectedRoleId] = useState<number | null>(null);
+  const [housesLoading, setHousesLoading] = useState(false);
+  const [rolesLoading, setRolesLoading] = useState(false);
+  const [assignmentError, setAssignmentError] = useState("");
   const [deletingUserId, setDeletingUserId] = useState<number | null>(null);
   const [statusConfirmUserId, setStatusConfirmUserId] = useState<number | null>(null);
   const [statusBusyUserId, setStatusBusyUserId] = useState<number | null>(null);
@@ -226,6 +241,74 @@ export default function AdminUsersPage() {
     );
   };
 
+  const loadHouses = useCallback(async () => {
+    setHousesLoading(true);
+    try {
+      const houses = await getAdminHouses();
+      setHouseOptions(houses.filter((house) => house.is_active));
+    } catch {
+      setHouseOptions([]);
+      setAssignmentError("Unable to load Houses. You can assign a House later.");
+    } finally {
+      setHousesLoading(false);
+    }
+  }, []);
+
+  const handleHouseChange = async (houseId: string) => {
+    setSelectedHouseId(houseId);
+    setSelectedRoleId(null);
+    setHouseRoles([]);
+    setAssignmentError("");
+
+    if (houseId === "") return;
+
+    setRolesLoading(true);
+    try {
+      const roles = await getHouseRoles(houseId);
+      setHouseRoles(roles);
+      const preferredRole =
+        roles.find((role) => role.name.toLowerCase() === "member") ?? roles[0] ?? null;
+      setSelectedRoleId(preferredRole?.id ?? null);
+    } catch {
+      setAssignmentError("Unable to load roles for this House.");
+    } finally {
+      setRolesLoading(false);
+    }
+  };
+
+  const closeUserForm = useCallback(() => {
+    if (form.formState.isSubmitting || avatarBusy) return;
+
+    setFormModalOpen(false);
+    setEditingUser(null);
+    setAvatarFile(null);
+    setAvatarPreview(null);
+    setAvatarError("");
+    setAvatarInputKey((key) => key + 1);
+    setSelectedHouseId("");
+    setSelectedRoleId(null);
+    setHouseRoles([]);
+    setAssignmentError("");
+    form.clearErrors();
+    form.reset(emptyUserForm);
+  }, [avatarBusy, form]);
+
+  const openCreateUser = () => {
+    clearAlerts();
+    setEditingUser(null);
+    setDeletingUserId(null);
+    setStatusConfirmUserId(null);
+    clearAvatarSelection();
+    setSelectedHouseId("");
+    setSelectedRoleId(null);
+    setHouseRoles([]);
+    setAssignmentError("");
+    void loadHouses();
+    form.clearErrors();
+    form.reset(emptyUserForm);
+    setFormModalOpen(true);
+  };
+
   const startEditingUser = (target: AdminUser) => {
     clearAlerts();
     clearAvatarSelection();
@@ -240,14 +323,25 @@ export default function AdminUsersPage() {
       password: "",
       password_confirmation: "",
     });
+    setFormModalOpen(true);
   };
 
-  const cancelEditingUser = () => {
-    setEditingUser(null);
-    clearAvatarSelection();
-    form.clearErrors();
-    form.reset(emptyUserForm);
-  };
+  useEffect(() => {
+    if (!formModalOpen) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeUserForm();
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [closeUserForm, formModalOpen]);
 
   const handleAvatarSelect = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -305,7 +399,17 @@ export default function AdminUsersPage() {
     const target = editingUser;
     clearAlerts();
     setAvatarError("");
+    setAssignmentError("");
     form.clearErrors();
+
+    if (target === null && selectedHouseId !== "" && selectedRoleId === null) {
+      setAssignmentError(
+        houseRoles.length === 0
+          ? "This House has no roles. Create a role in House settings or leave the House blank."
+          : "Choose a role for the selected House.",
+      );
+      return;
+    }
 
     try {
       if (target) {
@@ -334,6 +438,7 @@ export default function AdminUsersPage() {
         }
 
         applyUpdatedUser(updated);
+        setFormModalOpen(false);
         setEditingUser(null);
         clearAvatarSelection();
         setPageSuccess(`${updated.name} was updated.`);
@@ -341,7 +446,11 @@ export default function AdminUsersPage() {
         return;
       }
 
-      let created = await createAdminUser(values);
+      let created = await createAdminUser({
+        ...values,
+        house_id: selectedHouseId === "" ? undefined : selectedHouseId,
+        role_id: selectedRoleId ?? undefined,
+      });
 
       if (avatarFile) {
         try {
@@ -373,6 +482,11 @@ export default function AdminUsersPage() {
         [...current, created].sort((a, b) => a.name.localeCompare(b.name)),
       );
       setCreatedUser(created);
+      setFormModalOpen(false);
+      setEditingUser(null);
+      setSelectedHouseId("");
+      setSelectedRoleId(null);
+      setHouseRoles([]);
       setPageSuccess(`${created.name} was created.`);
       clearAvatarSelection();
       form.reset(emptyUserForm);
@@ -393,6 +507,11 @@ export default function AdminUsersPage() {
           if (message) {
             form.setError(field, { type: "server", message });
           }
+        }
+        const assignmentMessage =
+          error.fieldErrors.house_id?.[0] ?? error.fieldErrors.role_id?.[0];
+        if (assignmentMessage) {
+          setAssignmentError(assignmentMessage);
         }
       }
       setPageError(
@@ -437,6 +556,7 @@ export default function AdminUsersPage() {
       await deleteAdminUser(target.id);
       setUsers((current) => current.filter((listedUser) => listedUser.id !== target.id));
       if (editingUser?.id === target.id) {
+        setFormModalOpen(false);
         setEditingUser(null);
         clearAvatarSelection();
         form.reset(emptyUserForm);
@@ -518,13 +638,19 @@ export default function AdminUsersPage() {
       onActiveNavChange={() => router.push("/dashboard")}
     >
       <div className="mx-auto w-full max-w-[1180px] space-y-5">
-        <header>
-          <h1 className="text-balance text-[1.6923rem] font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
-            Users
-          </h1>
-          <p className="mt-1 text-pretty text-[1rem] text-zinc-500 dark:text-zinc-400">
-            Create, edit, activate or deactivate, and remove user accounts and review which Houses each account can access.
-          </p>
+        <header className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h1 className="text-balance text-[1.6923rem] font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
+              Users
+            </h1>
+            <p className="mt-1 text-pretty text-[1rem] text-zinc-500 dark:text-zinc-400">
+              Create, edit, activate or deactivate, and remove user accounts and review which Houses each account can access.
+            </p>
+          </div>
+          <Button type="button" size="small" onClick={openCreateUser}>
+            <PlusIcon className="h-4 w-4" aria-hidden="true" />
+            Create user
+          </Button>
         </header>
 
         <div className="space-y-3" aria-live="polite">
@@ -532,7 +658,7 @@ export default function AdminUsersPage() {
           {pageSuccess && (
             <Alert variant="success">
               {pageSuccess}{" "}
-              {createdUser && (
+              {createdUser && createdUser.houses.length === 0 && (
                 <Link
                   href="/admin/houses"
                   className="font-semibold underline underline-offset-2 hover:text-emerald-800 dark:hover:text-emerald-200"
@@ -543,268 +669,6 @@ export default function AdminUsersPage() {
             </Alert>
           )}
         </div>
-
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)]">
-          <Card className="min-w-0 self-start overflow-hidden">
-            <SectionHeader
-              icon={<UserIcon className="h-4 w-4" />}
-              title={editingUser ? "Edit user" : "Create user"}
-              description={
-                editingUser
-                  ? `Update ${editingUser.name}'s account details or set a new password.`
-                  : "Add an account that can be assigned to one or more Houses."
-              }
-            />
-            <form onSubmit={handleSubmitUser} className="space-y-4 p-5" noValidate>
-              <div>
-                <p
-                  id="user-avatar-label"
-                  className="text-[0.9231rem] font-medium text-zinc-700 dark:text-zinc-300"
-                >
-                  Profile photo
-                </p>
-                <div className="mt-2 flex flex-wrap items-center gap-3">
-                  {avatarPreview ? (
-                    <Image
-                      src={avatarPreview}
-                      alt="Selected profile photo preview"
-                      width={64}
-                      height={64}
-                      unoptimized
-                      className="h-16 w-16 shrink-0 rounded-full object-cover ring-2 ring-orange-500/60"
-                    />
-                  ) : editingUser?.avatarUrl ? (
-                    <Image
-                      src={editingUser.avatarUrl}
-                      alt={`${editingUser.name} profile photo`}
-                      width={64}
-                      height={64}
-                      unoptimized
-                      loading="lazy"
-                      decoding="async"
-                      className="h-16 w-16 shrink-0 rounded-full object-cover ring-1 ring-zinc-200 dark:ring-zinc-700"
-                    />
-                  ) : (
-                    <span
-                      aria-hidden="true"
-                      className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-orange-100 text-[1.1538rem] font-semibold text-orange-700 ring-1 ring-orange-200 dark:bg-orange-500/20 dark:text-orange-300 dark:ring-orange-900/60"
-                    >
-                      {getInitials(editingUser?.name ?? "New user")}
-                    </span>
-                  )}
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="small"
-                      onClick={() => avatarInputRef.current?.click()}
-                      disabled={form.formState.isSubmitting || avatarBusy}
-                      aria-describedby="user-avatar-hint"
-                    >
-                      <UploadIcon className="mr-1.5 h-4 w-4" aria-hidden="true" />
-                      {avatarFile || editingUser?.avatarUrl ? "Change photo" : "Upload photo"}
-                    </Button>
-                    {avatarFile && (
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="small"
-                        onClick={clearAvatarSelection}
-                        disabled={form.formState.isSubmitting || avatarBusy}
-                      >
-                        Cancel photo
-                      </Button>
-                    )}
-                    {editingUser?.avatarUrl && !avatarFile && (
-                      <Button
-                        type="button"
-                        variant="danger"
-                        size="small"
-                        onClick={() => void handleRemoveAvatar()}
-                        disabled={form.formState.isSubmitting || avatarBusy}
-                      >
-                        {avatarBusy ? "Removing…" : "Remove photo"}
-                      </Button>
-                    )}
-                  </div>
-                  <input
-                    key={avatarInputKey}
-                    ref={avatarInputRef}
-                    id="user-avatar-input"
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    className="hidden"
-                    onChange={handleAvatarSelect}
-                    aria-labelledby="user-avatar-label"
-                  />
-                </div>
-                <p
-                  id="user-avatar-hint"
-                  className="mt-2 text-[0.8462rem] text-zinc-500 dark:text-zinc-400"
-                >
-                  JPG, PNG or WebP, up to 5 MB. Photos are cropped to 512×512 when saved.{" "}
-                  {editingUser
-                    ? "Uploaded when you save changes."
-                    : "Uploaded after the account is created."}
-                </p>
-                {avatarFile && (
-                  <p className="mt-1 truncate text-[0.8462rem] text-zinc-400 dark:text-zinc-500">
-                    {avatarFile.name} · {(avatarFile.size / 1024).toFixed(0)} KB
-                  </p>
-                )}
-                {avatarError && (
-                  <p
-                    role="alert"
-                    className="mt-1.5 text-[0.8462rem] text-red-600 dark:text-red-400"
-                  >
-                    {avatarError}
-                  </p>
-                )}
-              </div>
-              <Label className="block">
-                Name
-                <Input
-                  id="new-user-name"
-                  type="text"
-                  autoComplete="off"
-                  placeholder="Enter full name"
-                  maxLength={255}
-                  invalid={Boolean(errors.name)}
-                  aria-describedby={errors.name ? "new-user-name-error" : undefined}
-                  className="mt-1.5"
-                  {...form.register("name")}
-                />
-                <FieldError id="new-user-name-error" message={errors.name?.message} />
-              </Label>
-              <Label className="block">
-                Email
-                <Input
-                  id="new-user-email"
-                  type="email"
-                  autoComplete="off"
-                  spellCheck={false}
-                  placeholder="name@example.com"
-                  maxLength={255}
-                  invalid={Boolean(errors.email)}
-                  aria-describedby={errors.email ? "new-user-email-error" : undefined}
-                  className="mt-1.5"
-                  {...form.register("email")}
-                />
-                <FieldError id="new-user-email-error" message={errors.email?.message} />
-              </Label>
-              <Label className="block">
-                Phone
-                <Input
-                  id="new-user-phone"
-                  type="number"
-                  autoComplete="off"
-                  inputMode="numeric"
-                  min={0}
-                  step={1}
-                  maxLength={30}
-                  placeholder="Enter phone number"
-                  invalid={Boolean(errors.phone)}
-                  aria-describedby={errors.phone ? "new-user-phone-error" : undefined}
-                  className="mt-1.5"
-                  {...form.register("phone")}
-                />
-                <FieldError id="new-user-phone-error" message={errors.phone?.message} />
-              </Label>
-              <Label className="block">
-                Password
-                <div className="relative mt-1.5">
-                  <Input
-                    id="new-user-password"
-                    type={showPasswords ? "text" : "password"}
-                    autoComplete="new-password"
-                    placeholder={editingUser ? "Enter new password (optional)" : "Enter temporary password"}
-                    maxLength={255}
-                    invalid={Boolean(errors.password)}
-                    aria-describedby={
-                      errors.password
-                        ? "new-user-password-error"
-                        : "new-user-password-hint"
-                    }
-                    className="pr-10"
-                    {...form.register("password")}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPasswords((value) => !value)}
-                    aria-label={showPasswords ? "Hide passwords" : "Show passwords"}
-                    aria-pressed={showPasswords}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-600 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
-                  >
-                    {showPasswords ? (
-                      <EyeOffIcon className="h-4 w-4" />
-                    ) : (
-                      <EyeIcon className="h-4 w-4" />
-                    )}
-                  </button>
-                </div>
-                <span
-                  id="new-user-password-hint"
-                  className="mt-1.5 block text-[0.8462rem] font-normal text-zinc-500 dark:text-zinc-400"
-                >
-                  {editingUser
-                    ? "Leave both password fields blank to keep the current password. Otherwise use at least 8 characters with letters and numbers."
-                    : "Use at least 8 characters with letters and numbers. Share the temporary password securely."}
-                </span>
-                <FieldError id="new-user-password-error" message={errors.password?.message} />
-              </Label>
-              <Label className="block">
-                Confirm password
-                <Input
-                  id="new-user-password-confirmation"
-                  type={showPasswords ? "text" : "password"}
-                  autoComplete="new-password"
-                  placeholder="Re-enter password"
-                  maxLength={255}
-                  invalid={Boolean(errors.password_confirmation)}
-                  aria-describedby={
-                    errors.password_confirmation
-                      ? "new-user-password-confirmation-error"
-                      : undefined
-                  }
-                  className="mt-1.5"
-                  {...form.register("password_confirmation")}
-                />
-                <FieldError
-                  id="new-user-password-confirmation-error"
-                  message={errors.password_confirmation?.message}
-                />
-              </Label>
-              <div className="flex flex-wrap gap-2 pt-2">
-                <Button
-                  type="submit"
-                  disabled={form.formState.isSubmitting || avatarBusy}
-                  className="w-full sm:w-auto"
-                >
-                  {editingUser ? null : (
-                    <PlusIcon className="h-4 w-4" aria-hidden="true" />
-                  )}
-                  {form.formState.isSubmitting
-                    ? editingUser
-                      ? "Saving…"
-                      : "Creating…"
-                    : editingUser
-                      ? "Save changes"
-                      : "Create user"}
-                </Button>
-                {editingUser && (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={cancelEditingUser}
-                    disabled={form.formState.isSubmitting || avatarBusy}
-                    className="w-full sm:w-auto"
-                  >
-                    Cancel
-                  </Button>
-                )}
-              </div>
-            </form>
-          </Card>
 
           <Card className="min-w-0 overflow-hidden">
             <SectionHeader
@@ -842,9 +706,15 @@ export default function AdminUsersPage() {
               </div>
             ) : users.length === 0 ? (
               <div className="p-5">
-                <p className="text-[0.9231rem] text-zinc-500 dark:text-zinc-400">
-                  No users have been created yet. Create the first account with the form.
-                </p>
+                <div className="space-y-3">
+                  <p className="text-[0.9231rem] text-zinc-500 dark:text-zinc-400">
+                    No users have been created yet. Use the Create user button to add the first account.
+                  </p>
+                  <Button type="button" size="small" onClick={openCreateUser}>
+                    <PlusIcon className="h-4 w-4" aria-hidden="true" />
+                    Create user
+                  </Button>
+                </div>
               </div>
             ) : (
               <div className="p-5">
@@ -1140,7 +1010,364 @@ export default function AdminUsersPage() {
               </div>
             )}
           </Card>
-        </div>
+
+        {formModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <button
+              type="button"
+              aria-label="Close user form"
+              className="absolute inset-0 bg-zinc-950/45 backdrop-blur-sm"
+              onClick={closeUserForm}
+            />
+            <Card role="dialog" aria-modal="true" aria-label={editingUser ? `Edit ${editingUser.name}` : "Create user"} className="relative max-h-[calc(100vh-2rem)] w-full max-w-[560px] overflow-y-auto shadow-xl">
+              <SectionHeader
+                icon={<UserIcon className="h-4 w-4" />}
+                title={editingUser ? "Edit user" : "Create user"}
+                description={
+                  editingUser
+                    ? `Update ${editingUser.name}'s account details or set a new password.`
+                    : "Add an account that can be assigned to one or more Houses."
+                }
+                action={
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="compact"
+                    onClick={closeUserForm}
+                    aria-label="Close user form"
+                  >
+                    <XIcon className="h-4 w-4" aria-hidden="true" />
+                  </Button>
+                }
+              />
+              <form onSubmit={handleSubmitUser} className="space-y-4 p-5" noValidate>
+                <div>
+                  <p
+                    id="user-avatar-label"
+                    className="text-[0.9231rem] font-medium text-zinc-700 dark:text-zinc-300"
+                  >
+                    Profile photo
+                  </p>
+                  <div className="mt-2 flex flex-wrap items-center gap-3">
+                    {avatarPreview ? (
+                      <Image
+                        src={avatarPreview}
+                        alt="Selected profile photo preview"
+                        width={64}
+                        height={64}
+                        unoptimized
+                        className="h-16 w-16 shrink-0 rounded-full object-cover ring-2 ring-orange-500/60"
+                      />
+                    ) : editingUser?.avatarUrl ? (
+                      <Image
+                        src={editingUser.avatarUrl}
+                        alt={`${editingUser.name} profile photo`}
+                        width={64}
+                        height={64}
+                        unoptimized
+                        loading="lazy"
+                        decoding="async"
+                        className="h-16 w-16 shrink-0 rounded-full object-cover ring-1 ring-zinc-200 dark:ring-zinc-700"
+                      />
+                    ) : (
+                      <span
+                        aria-hidden="true"
+                        className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-orange-100 text-[1.1538rem] font-semibold text-orange-700 ring-1 ring-orange-200 dark:bg-orange-500/20 dark:text-orange-300 dark:ring-orange-900/60"
+                      >
+                        {getInitials(editingUser?.name ?? "New user")}
+                      </span>
+                    )}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="small"
+                        onClick={() => avatarInputRef.current?.click()}
+                        disabled={form.formState.isSubmitting || avatarBusy}
+                        aria-describedby="user-avatar-hint"
+                      >
+                        <UploadIcon className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                        {avatarFile || editingUser?.avatarUrl ? "Change photo" : "Upload photo"}
+                      </Button>
+                      {avatarFile && (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="small"
+                          onClick={clearAvatarSelection}
+                          disabled={form.formState.isSubmitting || avatarBusy}
+                        >
+                          Cancel photo
+                        </Button>
+                      )}
+                      {editingUser?.avatarUrl && !avatarFile && (
+                        <Button
+                          type="button"
+                          variant="danger"
+                          size="small"
+                          onClick={() => void handleRemoveAvatar()}
+                          disabled={form.formState.isSubmitting || avatarBusy}
+                        >
+                          {avatarBusy ? "Removing…" : "Remove photo"}
+                        </Button>
+                      )}
+                    </div>
+                    <input
+                      key={avatarInputKey}
+                      ref={avatarInputRef}
+                      id="user-avatar-input"
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      className="hidden"
+                      onChange={handleAvatarSelect}
+                      aria-labelledby="user-avatar-label"
+                    />
+                  </div>
+                  <p
+                    id="user-avatar-hint"
+                    className="mt-2 text-[0.8462rem] text-zinc-500 dark:text-zinc-400"
+                  >
+                    JPG, PNG or WebP, up to 5 MB. Photos are cropped to 512×512 when saved.{" "}
+                    {editingUser
+                      ? "Uploaded when you save changes."
+                      : "Uploaded after the account is created."}
+                  </p>
+                  {avatarFile && (
+                    <p className="mt-1 truncate text-[0.8462rem] text-zinc-400 dark:text-zinc-500">
+                      {avatarFile.name} · {(avatarFile.size / 1024).toFixed(0)} KB
+                    </p>
+                  )}
+                  {avatarError && (
+                    <p
+                      role="alert"
+                      className="mt-1.5 text-[0.8462rem] text-red-600 dark:text-red-400"
+                    >
+                      {avatarError}
+                    </p>
+                  )}
+                </div>
+                <Label className="block">
+                  Name
+                  <Input
+                    id="new-user-name"
+                    type="text"
+                    autoFocus
+                    autoComplete="off"
+                    placeholder="Enter full name"
+                    maxLength={255}
+                    invalid={Boolean(errors.name)}
+                    aria-describedby={errors.name ? "new-user-name-error" : undefined}
+                    className="mt-1.5"
+                    {...form.register("name")}
+                  />
+                  <FieldError id="new-user-name-error" message={errors.name?.message} />
+                </Label>
+                <Label className="block">
+                  Email
+                  <Input
+                    id="new-user-email"
+                    type="email"
+                    autoComplete="off"
+                    spellCheck={false}
+                    placeholder="name@example.com"
+                    maxLength={255}
+                    invalid={Boolean(errors.email)}
+                    aria-describedby={errors.email ? "new-user-email-error" : undefined}
+                    className="mt-1.5"
+                    {...form.register("email")}
+                  />
+                  <FieldError id="new-user-email-error" message={errors.email?.message} />
+                </Label>
+                <Label className="block">
+                  Phone
+                  <Input
+                    id="new-user-phone"
+                    type="number"
+                    autoComplete="off"
+                    inputMode="numeric"
+                    min={0}
+                    step={1}
+                    maxLength={30}
+                    placeholder="Enter phone number"
+                    invalid={Boolean(errors.phone)}
+                    aria-describedby={errors.phone ? "new-user-phone-error" : undefined}
+                    className="mt-1.5"
+                    {...form.register("phone")}
+                  />
+                  <FieldError id="new-user-phone-error" message={errors.phone?.message} />
+                </Label>
+                <Label className="block">
+                  Password
+                  <div className="relative mt-1.5">
+                    <Input
+                      id="new-user-password"
+                      type={showPasswords ? "text" : "password"}
+                      autoComplete="new-password"
+                      placeholder={editingUser ? "Enter new password (optional)" : "Enter temporary password"}
+                      maxLength={255}
+                      invalid={Boolean(errors.password)}
+                      aria-describedby={
+                        errors.password
+                          ? "new-user-password-error"
+                          : "new-user-password-hint"
+                      }
+                      className="pr-10"
+                      {...form.register("password")}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPasswords((value) => !value)}
+                      aria-label={showPasswords ? "Hide passwords" : "Show passwords"}
+                      aria-pressed={showPasswords}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-600 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
+                    >
+                      {showPasswords ? (
+                        <EyeOffIcon className="h-4 w-4" />
+                      ) : (
+                        <EyeIcon className="h-4 w-4" />
+                      )}
+                    </button>
+                  </div>
+                  <span
+                    id="new-user-password-hint"
+                    className="mt-1.5 block text-[0.8462rem] font-normal text-zinc-500 dark:text-zinc-400"
+                  >
+                    {editingUser
+                      ? "Leave both password fields blank to keep the current password. Otherwise use at least 8 characters with letters and numbers."
+                      : "Use at least 8 characters with letters and numbers. Share the temporary password securely."}
+                  </span>
+                  <FieldError id="new-user-password-error" message={errors.password?.message} />
+                </Label>
+                <Label className="block">
+                  Confirm password
+                  <Input
+                    id="new-user-password-confirmation"
+                    type={showPasswords ? "text" : "password"}
+                    autoComplete="new-password"
+                    placeholder="Re-enter password"
+                    maxLength={255}
+                    invalid={Boolean(errors.password_confirmation)}
+                    aria-describedby={
+                      errors.password_confirmation
+                        ? "new-user-password-confirmation-error"
+                        : undefined
+                    }
+                    className="mt-1.5"
+                    {...form.register("password_confirmation")}
+                  />
+                  <FieldError
+                    id="new-user-password-confirmation-error"
+                    message={errors.password_confirmation?.message}
+                  />
+                </Label>
+                {!editingUser && (
+                  <fieldset className="space-y-3 rounded-xl border border-zinc-200 p-3.5 dark:border-zinc-800">
+                    <legend className="px-1 text-[0.9231rem] font-semibold text-zinc-800 dark:text-zinc-200">
+                      House access (optional)
+                    </legend>
+                    <p className="text-[0.8462rem] text-zinc-500 dark:text-zinc-400">
+                      Assign a House and role now, or leave this blank and assign access later from House settings.
+                    </p>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div>
+                        <Label htmlFor="new-user-house">House</Label>
+                        <select
+                          id="new-user-house"
+                          value={selectedHouseId}
+                          disabled={housesLoading || form.formState.isSubmitting}
+                          onChange={(event) => void handleHouseChange(event.target.value)}
+                          className="mt-1.5 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2.5 text-[1rem] text-zinc-900 outline-none transition focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20 disabled:cursor-not-allowed disabled:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:disabled:bg-zinc-800"
+                        >
+                          <option value="">
+                            {housesLoading ? "Loading Houses…" : "No House assignment"}
+                          </option>
+                          {houseOptions.map((house) => (
+                            <option key={house.id} value={house.id}>
+                              {house.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <Label htmlFor="new-user-role">Role</Label>
+                        <select
+                          id="new-user-role"
+                          value={selectedRoleId ?? ""}
+                          disabled={
+                            selectedHouseId === "" ||
+                            rolesLoading ||
+                            houseRoles.length === 0 ||
+                            form.formState.isSubmitting
+                          }
+                          onChange={(event) =>
+                            setSelectedRoleId(
+                              event.target.value === "" ? null : Number(event.target.value),
+                            )
+                          }
+                          className="mt-1.5 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2.5 text-[1rem] text-zinc-900 outline-none transition focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20 disabled:cursor-not-allowed disabled:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:disabled:bg-zinc-800"
+                        >
+                          <option value="">
+                            {rolesLoading
+                              ? "Loading roles…"
+                              : selectedHouseId === ""
+                                ? "Select a House first"
+                                : houseRoles.length === 0
+                                  ? "No roles"
+                                  : "Choose a role"}
+                          </option>
+                          {houseRoles.map((role) => (
+                            <option key={role.id} value={role.id}>
+                              {role.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                    {selectedHouseId !== "" && !rolesLoading && houseRoles.length === 0 && (
+                      <p className="text-[0.8462rem] text-orange-600 dark:text-orange-400">
+                        This House has no roles yet. Create a role in House settings or leave the House blank.
+                      </p>
+                    )}
+                    {assignmentError && (
+                      <p role="alert" className="text-[0.8462rem] text-red-600 dark:text-red-400">
+                        {assignmentError}
+                      </p>
+                    )}
+                  </fieldset>
+                )}
+                <div className="flex flex-wrap gap-2 pt-2">
+                  <Button
+                    type="submit"
+                    disabled={form.formState.isSubmitting || avatarBusy}
+                    className="w-full sm:w-auto"
+                  >
+                    {editingUser ? null : (
+                      <PlusIcon className="h-4 w-4" aria-hidden="true" />
+                    )}
+                    {form.formState.isSubmitting
+                      ? editingUser
+                        ? "Saving…"
+                        : "Creating…"
+                      : editingUser
+                        ? "Save changes"
+                        : "Create user"}
+                  </Button>
+                  {editingUser && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={closeUserForm}
+                      disabled={form.formState.isSubmitting || avatarBusy}
+                      className="w-full sm:w-auto"
+                    >
+                      Cancel
+                    </Button>
+                  )}
+                </div>
+              </form>
+            </Card>
+          </div>
+        )}
       </div>
     </WorkspaceLayout>
   );

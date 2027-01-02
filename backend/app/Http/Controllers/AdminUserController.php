@@ -12,9 +12,11 @@ use App\Services\AvatarService;
 use App\Services\LoginOtpService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
+use Spatie\Permission\Models\Role;
 
 class AdminUserController extends Controller
 {
@@ -41,12 +43,35 @@ class AdminUserController extends Controller
     {
         $validated = $request->validated();
 
-        $user = User::create([
-            'name' => $validated['name'],
-            'email' => $validated['email'],
-            'phone' => $validated['phone'] ?? null,
-            'password' => $validated['password'],
-        ]);
+        $user = DB::transaction(function () use ($validated): User {
+            $user = User::create([
+                'name' => $validated['name'],
+                'email' => $validated['email'],
+                'phone' => $validated['phone'] ?? null,
+                'password' => $validated['password'],
+            ]);
+
+            if (filled($validated['house_id'] ?? null) && filled($validated['role_id'] ?? null)) {
+                $house = House::query()->findOrFail($validated['house_id']);
+                $role = Role::query()
+                    ->where('house_id', $house->getTenantKey())
+                    ->where('guard_name', 'web')
+                    ->findOrFail($validated['role_id']);
+                $previousTeamId = getPermissionsTeamId();
+
+                try {
+                    setPermissionsTeamId($house->getTenantKey());
+                    $user->unsetRelation('roles')->unsetRelation('permissions');
+                    $user->assignRole($role);
+                } finally {
+                    setPermissionsTeamId($previousTeamId);
+                    $user->unsetRelation('roles')->unsetRelation('permissions');
+                }
+            }
+
+            return $user;
+        });
+
         $user->load('teams');
 
         return response()->json(['user' => $this->userPayload($user)], 201);

@@ -69,6 +69,93 @@ class AdminUserManagementTest extends TestCase
         $this->assertTrue(Hash::check('correct-horse-battery-staple-42', $user->password));
     }
 
+    public function test_super_admin_can_create_a_user_with_a_house_role(): void
+    {
+        $house = House::create(['code' => 'HOUSE-404', 'name' => 'Role House']);
+        $superAdmin = $this->superAdmin();
+
+        $roleId = $this->actingAs($superAdmin)
+            ->postJson("/api/admin/houses/{$house->getKey()}/roles", [
+                'name' => 'House Admin',
+                'permission_ids' => [],
+            ])
+            ->assertCreated()
+            ->json('role.id');
+
+        $this->actingAs($superAdmin)
+            ->postJson('/api/admin/users', [
+                'name' => 'Assigned Operator',
+                'email' => 'assigned-operator@example.test',
+                'password' => 'correct-horse-battery-staple-42',
+                'password_confirmation' => 'correct-horse-battery-staple-42',
+                'house_id' => $house->getKey(),
+                'role_id' => $roleId,
+            ])
+            ->assertCreated()
+            ->assertJsonPath('user.houses.0.id', $house->getKey())
+            ->assertJsonPath('user.houses.0.name', 'Role House');
+
+        $user = User::withoutGlobalScopes()
+            ->where('email', 'assigned-operator@example.test')
+            ->firstOrFail();
+
+        $this->assertDatabaseHas('house_user', [
+            'house_id' => $house->getKey(),
+            'user_id' => $user->id,
+            'role_id' => $roleId,
+        ]);
+        $this->assertSame('member', $user->legacy_role);
+    }
+
+    public function test_user_creation_rejects_invalid_house_or_role_combinations(): void
+    {
+        $house = House::create(['code' => 'HOUSE-405', 'name' => 'First House']);
+        $otherHouse = House::create(['code' => 'HOUSE-406', 'name' => 'Other House']);
+        $superAdmin = $this->superAdmin();
+
+        $otherRoleId = $this->actingAs($superAdmin)
+            ->postJson("/api/admin/houses/{$otherHouse->getKey()}/roles", [
+                'name' => 'Other Role',
+                'permission_ids' => [],
+            ])
+            ->assertCreated()
+            ->json('role.id');
+
+        $this->actingAs($superAdmin)
+            ->postJson('/api/admin/users', [
+                'name' => 'Missing Role',
+                'email' => 'missing-role@example.test',
+                'password' => 'correct-horse-battery-staple-42',
+                'password_confirmation' => 'correct-horse-battery-staple-42',
+                'house_id' => $house->getKey(),
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['role_id']);
+
+        $this->postJson('/api/admin/users', [
+            'name' => 'Cross House Role',
+            'email' => 'cross-house-role@example.test',
+            'password' => 'correct-horse-battery-staple-42',
+            'password_confirmation' => 'correct-horse-battery-staple-42',
+            'house_id' => $house->getKey(),
+            'role_id' => $otherRoleId,
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['role_id']);
+
+        $this->postJson('/api/admin/users', [
+            'name' => 'Role Without House',
+            'email' => 'role-without-house@example.test',
+            'password' => 'correct-horse-battery-staple-42',
+            'password_confirmation' => 'correct-horse-battery-staple-42',
+            'role_id' => $otherRoleId,
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['role_id']);
+
+        $this->assertDatabaseMissing('users', ['email' => 'cross-house-role@example.test']);
+    }
+
     public function test_super_admin_can_set_and_clear_a_user_phone_number(): void
     {
         $superAdmin = $this->superAdmin();

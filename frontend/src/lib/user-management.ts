@@ -22,6 +22,8 @@ export interface CreateAdminUserInput {
   phone?: string;
   password: string;
   password_confirmation: string;
+  house_id?: string;
+  role_id?: number;
 }
 
 export interface UpdateAdminUserInput {

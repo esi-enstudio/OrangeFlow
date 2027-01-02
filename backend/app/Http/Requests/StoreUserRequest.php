@@ -19,6 +19,10 @@ class StoreUserRequest extends FormRequest
      */
     public function rules(): array
     {
+        $houseId = $this->input('house_id');
+        $houseId = is_string($houseId) ? trim($houseId) : null;
+        $hasHouse = $houseId !== null && $houseId !== '';
+
         return [
             'name' => ['required', 'string', 'max:255'],
             'email' => [
@@ -41,6 +45,20 @@ class StoreUserRequest extends FormRequest
                 'max:255',
                 'confirmed',
                 Password::min(8)->letters()->numbers(),
+            ],
+            'house_id' => [
+                'nullable',
+                'string',
+                Rule::exists('tenants', 'id')->where('is_active', true),
+            ],
+            'role_id' => [
+                Rule::prohibitedIf(! $hasHouse),
+                Rule::requiredIf($hasHouse),
+                'nullable',
+                'integer',
+                Rule::exists('roles', 'id')
+                    ->where('guard_name', 'web')
+                    ->where('house_id', $houseId ?? ''),
             ],
         ];
     }
