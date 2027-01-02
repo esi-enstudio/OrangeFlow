@@ -54,7 +54,18 @@ final class Money
 
     public static function percentageOf(string $amount, string $percentage): string
     {
-        $raw = bcdiv(bcmul(self::normalize($amount), self::normalize($percentage), 6), '100', 6);
+        return self::proportionOf($amount, $percentage, '100');
+    }
+
+    public static function proportionOf(string $amount, string $numerator, string $denominator): string
+    {
+        $divisor = self::normalize($denominator);
+
+        if (bccomp($divisor, '0', 2) === 0) {
+            throw new \InvalidArgumentException('The denominator must not be zero.');
+        }
+
+        $raw = bcdiv(bcmul(self::normalize($amount), self::normalize($numerator), 6), $divisor, 6);
         $rounded = bcadd($raw, '0.005', 6);
 
         return bcdiv($rounded, '1', 2);

@@ -238,15 +238,21 @@ class Subscription extends Model
         array $planSnapshot,
         array $priceSnapshot,
         ?string $startDate = null,
+        bool $allowExpired = false,
     ): bool {
         $current = $this->statusEnum();
-
-        if (! in_array($current, [
+        $allowed = [
             SubscriptionStatus::Active,
             SubscriptionStatus::Trialing,
-        ], true)) {
+        ];
+
+        if ($allowExpired) {
+            $allowed[] = SubscriptionStatus::Expired;
+        }
+
+        if (! in_array($current, $allowed, true)) {
             throw new LogicException(
-                "Subscriptions with status {$current->value} cannot be upgraded.",
+                "Subscriptions with status {$current->value} cannot be changed.",
             );
         }
 

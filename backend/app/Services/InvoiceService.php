@@ -11,6 +11,7 @@ use App\Models\Invoice;
 use App\Models\PaymentSubmission;
 use App\Models\Subscription;
 use App\Models\SubscriptionOrder;
+use App\Models\SubscriptionPlanChange;
 use App\Models\User;
 use App\Support\Money;
 use Illuminate\Support\Facades\DB;
@@ -72,6 +73,19 @@ class InvoiceService
                 ->where('subscription_order_id', $order->getKey())
                 ->first();
 
+            if ($subscription === null && $order->isPlanChange() && $order->plan_change_id !== null) {
+                $planChange = SubscriptionPlanChange::query()
+                    ->whereKey($order->plan_change_id)
+                    ->first();
+
+                if ($planChange !== null) {
+                    $subscription = Subscription::query()
+                        ->where('house_id', $house->getKey())
+                        ->whereKey($planChange->subscription_id)
+                        ->first();
+                }
+            }
+
             $billingStart = $subscription?->start_date?->copy()->toDateString();
             $billingEnd = $subscription?->end_date?->copy()->toDateString();
 
@@ -95,7 +109,10 @@ class InvoiceService
 
             $planDiscount = (string) $order->plan_discount;
             $couponDiscount = (string) $order->coupon_discount;
-            $discount = Money::add($planDiscount, $couponDiscount);
+            $creditAmount = isset($pricingSnapshot['credit_amount']) && is_numeric($pricingSnapshot['credit_amount'])
+                ? Money::normalize((string) $pricingSnapshot['credit_amount'])
+                : '0.00';
+            $discount = Money::add(Money::add($planDiscount, $couponDiscount), $creditAmount);
             $tax = (string) $order->tax_amount;
             $subtotal = (string) $order->subtotal;
             $total = (string) $order->total_amount;

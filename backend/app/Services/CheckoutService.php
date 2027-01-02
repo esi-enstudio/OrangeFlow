@@ -7,16 +7,15 @@ use App\Enums\SubscriptionOrderStatus;
 use App\Enums\SubscriptionStatus;
 use App\Exceptions\PendingCheckoutExistsException;
 use App\Exceptions\RenewalException;
-use App\Models\Feature;
 use App\Models\House;
 use App\Models\Plan;
-use App\Models\PlanLimit;
 use App\Models\PlanPrice;
 use App\Models\Scopes\HouseScope;
 use App\Models\Subscription;
 use App\Models\SubscriptionOrder;
 use App\Models\User;
 use App\Support\Money;
+use App\Support\PlanSnapshot;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -87,6 +86,7 @@ class CheckoutService
         User $actor,
         House $house,
         int $planChangeId,
+        string $creditAmount = '0.00',
     ): SubscriptionOrder {
         return $this->createOrder(
             $planId,
@@ -97,6 +97,7 @@ class CheckoutService
             SubscriptionOrder::TYPE_PLAN_CHANGE,
             null,
             $planChangeId,
+            $creditAmount,
         );
     }
 
@@ -109,6 +110,7 @@ class CheckoutService
         string $orderType,
         ?int $renewalSubscriptionId,
         ?int $planChangeId = null,
+        string $creditAmount = '0.00',
     ): SubscriptionOrder {
         return DB::transaction(function () use (
             $planId,
@@ -119,6 +121,7 @@ class CheckoutService
             $orderType,
             $renewalSubscriptionId,
             $planChangeId,
+            $creditAmount,
         ): SubscriptionOrder {
             $lockedHouse = House::query()
                 ->whereKey($house->getKey())
@@ -186,8 +189,20 @@ class CheckoutService
             $price = $checkout['price'];
             $coupon = $checkout['coupon'];
 
-            $planSnapshot = $this->planSnapshot($plan);
+            $planSnapshot = PlanSnapshot::fromPlan($plan);
             $pricingSnapshot = $this->pricingSnapshot($checkout);
+            $totalAmount = $checkout['total'];
+
+            if ($orderType === SubscriptionOrder::TYPE_PLAN_CHANGE) {
+                $creditAmount = Money::normalize($creditAmount);
+                $targetTotal = $checkout['total'];
+                $totalAmount = Money::compare($targetTotal, $creditAmount) > 0
+                    ? Money::subtract($targetTotal, $creditAmount)
+                    : '0.00';
+                $pricingSnapshot['credit_amount'] = $creditAmount;
+                $pricingSnapshot['target_total'] = $targetTotal;
+                $pricingSnapshot['total'] = $totalAmount;
+            }
 
             $order = SubscriptionOrder::create([
                 'order_number' => $this->generateOrderNumber(),
@@ -209,7 +224,7 @@ class CheckoutService
                 'coupon_code' => $coupon['code'] ?? null,
                 'coupon_discount' => $checkout['coupon_discount'],
                 'tax_amount' => $checkout['tax_amount'],
-                'total_amount' => $checkout['total'],
+                'total_amount' => $totalAmount,
                 'expires_at' => now()->addHours(SubscriptionOrder::expiryHours()),
                 'plan_snapshot' => $planSnapshot,
                 'pricing_snapshot' => $pricingSnapshot,
@@ -351,32 +366,6 @@ class CheckoutService
     }
 
     /**
-     * @return array<string, mixed>
-     */
-    private function planSnapshot(Plan $plan): array
-    {
-        $limits = $plan->limits
-            ->mapWithKeys(fn (PlanLimit $limit): array => [$limit->key => $limit->value])
-            ->all();
-
-        return [
-            'id' => $plan->getKey(),
-            'name' => $plan->name,
-            'slug' => $plan->slug,
-            'description' => $plan->description,
-            'features' => $plan->features
-                ->map(fn (Feature $feature): array => [
-                    'id' => $feature->getKey(),
-                    'name' => $feature->name,
-                    'slug' => $feature->slug,
-                ])
-                ->values()
-                ->all(),
-            'limits' => $limits === [] ? (object) [] : $limits,
-        ];
-    }
-
-    /**
      * @param  array<string, mixed>  $checkout
      * @return array<string, mixed>
      */
@@ -398,6 +387,7 @@ class CheckoutService
             'subtotal' => $checkout['subtotal'],
             'coupon_discount' => $checkout['coupon_discount'],
             'tax_amount' => $checkout['tax_amount'],
+            'final_price' => $checkout['total'],
             'total' => $checkout['total'],
         ];
     }

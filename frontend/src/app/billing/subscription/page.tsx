@@ -199,6 +199,9 @@ export default function BillingSubscriptionPage() {
     (subscription.status === "active" ||
       subscription.status === "trialing" ||
       subscription.status === "expired");
+  const canChangePlan =
+    subscription !== null &&
+    (subscription.status === "active" || subscription.status === "trialing");
 
   return (
     <WorkspaceLayout
@@ -226,13 +229,33 @@ export default function BillingSubscriptionPage() {
                   Renew subscription
                   <ArrowRightIcon className="h-4 w-4" />
                 </Link>
-                <Link
-                  href="/billing/plan-change"
-                  className={buttonClassName({ size: "small", variant: "secondary" })}
-                >
-                  Change plan
-                  <ArrowRightIcon className="h-4 w-4" />
-                </Link>
+                {canChangePlan && (
+                  <>
+                    <Link
+                      href="/billing/plan-change?direction=upgrade"
+                      className={buttonClassName({ size: "small", variant: "secondary" })}
+                    >
+                      Upgrade plan
+                      <ArrowRightIcon className="h-4 w-4" />
+                    </Link>
+                    <Link
+                      href="/billing/plan-change?direction=downgrade"
+                      className={buttonClassName({ size: "small", variant: "secondary" })}
+                    >
+                      Downgrade plan
+                      <ArrowRightIcon className="h-4 w-4" />
+                    </Link>
+                  </>
+                )}
+                {!canChangePlan && (
+                  <Link
+                    href="/billing/plan-change"
+                    className={buttonClassName({ size: "small", variant: "secondary" })}
+                  >
+                    Change plan
+                    <ArrowRightIcon className="h-4 w-4" />
+                  </Link>
+                )}
               </>
             )}
             <Link
@@ -333,13 +356,33 @@ export default function BillingSubscriptionPage() {
                         Renew subscription
                         <ArrowRightIcon className="h-4 w-4" />
                       </Link>
-                      <Link
-                        href="/billing/plan-change"
-                        className={buttonClassName({ size: "small", variant: "secondary" })}
-                      >
-                        Change plan
-                        <ArrowRightIcon className="h-4 w-4" />
-                      </Link>
+                      {canChangePlan && (
+                        <>
+                          <Link
+                            href="/billing/plan-change?direction=upgrade"
+                            className={buttonClassName({ size: "small", variant: "secondary" })}
+                          >
+                            Upgrade plan
+                            <ArrowRightIcon className="h-4 w-4" />
+                          </Link>
+                          <Link
+                            href="/billing/plan-change?direction=downgrade"
+                            className={buttonClassName({ size: "small", variant: "secondary" })}
+                          >
+                            Downgrade plan
+                            <ArrowRightIcon className="h-4 w-4" />
+                          </Link>
+                        </>
+                      )}
+                      {!canChangePlan && (
+                        <Link
+                          href="/billing/plan-change"
+                          className={buttonClassName({ size: "small", variant: "secondary" })}
+                        >
+                          Change plan
+                          <ArrowRightIcon className="h-4 w-4" />
+                        </Link>
+                      )}
                     </>
                   )}
                   <Link

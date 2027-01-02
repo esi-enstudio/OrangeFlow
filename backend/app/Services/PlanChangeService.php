@@ -7,7 +7,6 @@ use App\Enums\SubscriptionStatus;
 use App\Exceptions\PlanChangeException;
 use App\Models\House;
 use App\Models\Plan;
-use App\Models\PlanLimit;
 use App\Models\PlanPrice;
 use App\Models\Scopes\HouseScope;
 use App\Models\Subscription;
@@ -15,6 +14,8 @@ use App\Models\SubscriptionOrder;
 use App\Models\SubscriptionPlanChange;
 use App\Models\User;
 use App\Support\Money;
+use App\Support\PlanLimitWarnings;
+use App\Support\PlanSnapshot;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -23,8 +24,10 @@ class PlanChangeService
 {
     public function __construct(
         private readonly CheckoutService $checkout,
+        private readonly SubscriptionOrderService $orders,
         private readonly AuditLogService $auditLog,
         private readonly NotificationService $notifications,
+        private readonly HouseContextRunner $context,
     ) {}
 
     /**
@@ -35,6 +38,7 @@ class PlanChangeService
         string $targetPlanId,
         string $billingCycle,
         ?string $couponCode,
+        ?User $actor = null,
     ): array {
         $status = $subscription->statusEnum();
 
@@ -80,78 +84,43 @@ class PlanChangeService
         $oldPlanSnapshot = is_array($subscription->plan_snapshot)
             ? $subscription->plan_snapshot
             : [];
-        $oldLimits = $subscription->limits();
         $targetLimits = $targetPlan->limits
             ->mapWithKeys(fn ($limit): array => [$limit->key => $limit->value])
             ->all();
-
-        $warnings = [];
-        foreach ($oldLimits as $key => $currentLimit) {
-            if (! array_key_exists($key, $targetLimits) || $currentLimit === null) {
-                continue;
-            }
-
-            $targetLimit = $targetLimits[$key];
-            if ($targetLimit !== null && (int) $targetLimit < (int) $currentLimit) {
-                $warnings[] = [
-                    'key' => $key,
-                    'current_limit' => (int) $currentLimit,
-                    'target_limit' => (int) $targetLimit,
-                    'message' => "The target plan limits {$key} below {$currentLimit}.",
-                ];
-            }
-        }
+        $warnings = PlanLimitWarnings::compare($subscription->limits(), $targetLimits);
 
         $creditAmount = '0.00';
-        $chargeAmount = (string) $checkout['total'];
+        $chargeAmount = '0.00';
 
         if ($direction === 'upgrade') {
-            $oldPriceSnapshot = is_array($subscription->price_snapshot)
-                ? $subscription->price_snapshot
-                : [];
-            $oldCyclePrice = (string) (
-                $oldPriceSnapshot['paid_amount']
-                ?? $oldPriceSnapshot['total']
-                ?? $oldPlanSnapshot['price']
-                ?? '0.00'
-            );
-
+            $oldCyclePrice = $this->oldCyclePrice($subscription, $oldPlanSnapshot);
             $oldDuration = max(1, (int) $subscription->duration_days);
-            $remaining = 0;
             $today = now()->startOfDay();
             $endDate = $subscription->end_date?->copy()->startOfDay();
+            $remaining = $endDate === null
+                ? 1
+                : max(1, (int) $today->diffInDays($endDate, false) + 1);
 
-            if ($endDate !== null && $today->lessThanOrEqualTo($endDate)) {
-                $remaining = (int) $today->diffInDays($endDate, false) + 1;
-            }
-
-            $remaining = max(0, $remaining);
-            $creditRaw = bcdiv(
-                bcmul($oldCyclePrice, (string) $remaining, 6),
+            $creditAmount = Money::proportionOf(
+                $oldCyclePrice,
+                (string) $remaining,
                 (string) $oldDuration,
-                6,
             );
-            $rounded = bcadd($creditRaw, '0.005', 6);
-            $creditAmount = bcdiv($rounded, '1', 2);
 
-            $payableSubtotal = Money::subtract(
-                (string) $checkout['subtotal'],
-                $creditAmount,
-            );
             $afterCredit = Money::subtract(
-                $payableSubtotal,
+                Money::subtract((string) $checkout['subtotal'], $creditAmount),
                 (string) $checkout['coupon_discount'],
             );
-            $chargeAmount = (string) (Money::compare($afterCredit, '0.00') > 0
+            $chargeAmount = Money::compare($afterCredit, '0.00') > 0
                 ? $afterCredit
-                : '0.00');
+                : '0.00';
         }
 
         $effectiveDate = $direction === 'downgrade'
             ? ($subscription->end_date?->copy()->addDay()->toDateString())
             : now()->startOfDay()->toDateString();
 
-        return [
+        $preview = [
             'change_type' => $direction,
             'effective_date' => $effectiveDate,
             'credit_amount' => $creditAmount,
@@ -178,6 +147,27 @@ class PlanChangeService
                 'currency' => $checkout['currency'],
             ],
         ];
+
+        if ($direction === 'upgrade' && $actor !== null) {
+            $this->auditLog->record(
+                'subscription_plan_change.upgrade_previewed',
+                $subscription,
+                [],
+                [
+                    'subscription_id' => $subscription->getKey(),
+                    'old_plan_id' => $subscription->plan_id,
+                    'new_plan_id' => $targetPlan->getKey(),
+                    'billing_cycle' => $checkout['billing_cycle'],
+                    'credit_amount' => $creditAmount,
+                    'charge_amount' => $chargeAmount,
+                    'effective_date' => $effectiveDate,
+                    'limit_warning_count' => count($warnings),
+                ],
+                $actor,
+            );
+        }
+
+        return $preview;
     }
 
     /**
@@ -198,6 +188,7 @@ class PlanChangeService
                 ->lockForUpdate()
                 ->firstOrFail();
 
+            $this->orders->expireOverdueOrders($lockedHouse);
             $this->assertNoPendingChange($lockedHouse, $lockedSubscription);
 
             $preview = $this->preview(
@@ -211,21 +202,10 @@ class PlanChangeService
                 throw PlanChangeException::invalidDirection('downgrade');
             }
 
-            $targetPlan = Plan::query()
-                ->purchasable()
-                ->whereKey((int) $input['plan_id'])
-                ->with(Plan::detailRelations(true))
-                ->firstOrFail();
-
-            $targetPrice = $targetPlan->prices->first(
-                fn (PlanPrice $price): bool => $price->billing_cycle->value === $input['billing_cycle'],
+            [$targetPlan, $targetPrice] = $this->resolveTarget(
+                (int) $input['plan_id'],
+                (string) $input['billing_cycle'],
             );
-
-            if ($targetPrice === null) {
-                throw ValidationException::withMessages([
-                    'billing_cycle' => ['The selected billing cycle is not available for this plan.'],
-                ]);
-            }
 
             $change = SubscriptionPlanChange::create([
                 'house_id' => $lockedHouse->getKey(),
@@ -240,7 +220,7 @@ class PlanChangeService
                     ? $lockedSubscription->price_snapshot
                     : [],
                 'new_plan_id' => $targetPlan->getKey(),
-                'new_plan_snapshot' => $this->planSnapshot($targetPlan),
+                'new_plan_snapshot' => PlanSnapshot::fromPlan($targetPlan),
                 'new_price_snapshot' => $this->priceSnapshot($targetPrice, $preview),
                 'old_billing_cycle' => $lockedSubscription->billing_cycle,
                 'new_billing_cycle' => $input['billing_cycle'],
@@ -250,6 +230,7 @@ class PlanChangeService
                 'credit_amount' => $preview['credit_amount'],
                 'charge_amount' => $preview['charge_amount'],
                 'currency' => 'BDT',
+                'reason' => $this->normalizeReason($input['reason'] ?? null),
                 'created_by' => $actor->getKey(),
             ]);
 
@@ -260,6 +241,7 @@ class PlanChangeService
                 $actor,
                 $lockedHouse,
                 (int) $change->getKey(),
+                (string) $preview['credit_amount'],
             );
 
             $change->linkOrder((int) $order->getKey());
@@ -291,14 +273,15 @@ class PlanChangeService
 
     /**
      * @param  array<string, mixed>  $input
+     * @return array{change: SubscriptionPlanChange, preview: array<string, mixed>}
      */
     public function confirmDowngrade(
         Subscription $subscription,
         array $input,
         User $actor,
         House $house,
-    ): SubscriptionPlanChange {
-        return DB::transaction(function () use ($subscription, $input, $actor, $house): SubscriptionPlanChange {
+    ): array {
+        return DB::transaction(function () use ($subscription, $input, $actor, $house): array {
             $lockedHouse = House::query()->whereKey($house->getKey())->lockForUpdate()->firstOrFail();
             $lockedSubscription = Subscription::query()
                 ->whereKey($subscription->getKey())
@@ -306,6 +289,7 @@ class PlanChangeService
                 ->lockForUpdate()
                 ->firstOrFail();
 
+            $this->orders->expireOverdueOrders($lockedHouse);
             $this->assertNoPendingChange($lockedHouse, $lockedSubscription);
 
             $preview = $this->preview(
@@ -319,20 +303,10 @@ class PlanChangeService
                 throw PlanChangeException::invalidDirection('upgrade');
             }
 
-            $targetPlan = Plan::query()
-                ->purchasable()
-                ->whereKey((int) $input['plan_id'])
-                ->with(Plan::detailRelations(true))
-                ->firstOrFail();
-            $targetPrice = $targetPlan->prices->first(
-                fn (PlanPrice $price): bool => $price->billing_cycle->value === $input['billing_cycle'],
+            [$targetPlan, $targetPrice] = $this->resolveTarget(
+                (int) $input['plan_id'],
+                (string) $input['billing_cycle'],
             );
-
-            if ($targetPrice === null) {
-                throw ValidationException::withMessages([
-                    'billing_cycle' => ['The selected billing cycle is not available for this plan.'],
-                ]);
-            }
 
             $change = SubscriptionPlanChange::create([
                 'house_id' => $lockedHouse->getKey(),
@@ -347,7 +321,7 @@ class PlanChangeService
                     ? $lockedSubscription->price_snapshot
                     : [],
                 'new_plan_id' => $targetPlan->getKey(),
-                'new_plan_snapshot' => $this->planSnapshot($targetPlan),
+                'new_plan_snapshot' => PlanSnapshot::fromPlan($targetPlan),
                 'new_price_snapshot' => $this->priceSnapshot($targetPrice, $preview),
                 'old_billing_cycle' => $lockedSubscription->billing_cycle,
                 'new_billing_cycle' => $input['billing_cycle'],
@@ -357,6 +331,7 @@ class PlanChangeService
                 'credit_amount' => '0.00',
                 'charge_amount' => '0.00',
                 'currency' => 'BDT',
+                'reason' => $this->normalizeReason($input['reason'] ?? null),
                 'created_by' => $actor->getKey(),
             ]);
 
@@ -390,7 +365,10 @@ class PlanChangeService
                 'subscription.downgrade.scheduled:'.$change->getKey(),
             );
 
-            return $change;
+            return [
+                'change' => $change,
+                'preview' => $preview,
+            ];
         });
     }
 
@@ -398,8 +376,9 @@ class PlanChangeService
         SubscriptionPlanChange $change,
         User $actor,
         House $house,
+        ?string $reason = null,
     ): SubscriptionPlanChange {
-        return DB::transaction(function () use ($change, $actor, $house): SubscriptionPlanChange {
+        return DB::transaction(function () use ($change, $actor, $house, $reason): SubscriptionPlanChange {
             $locked = SubscriptionPlanChange::query()
                 ->whereKey($change->getKey())
                 ->where('house_id', $house->getKey())
@@ -407,6 +386,12 @@ class PlanChangeService
                 ->firstOrFail();
 
             if ($locked->status !== SubscriptionPlanChange::STATUS_SCHEDULED) {
+                throw PlanChangeException::notCancellable();
+            }
+
+            $effectiveDate = $locked->effective_date?->copy()->startOfDay();
+
+            if ($effectiveDate !== null && now()->startOfDay()->greaterThanOrEqualTo($effectiveDate)) {
                 throw PlanChangeException::notCancellable();
             }
 
@@ -420,6 +405,7 @@ class PlanChangeService
                     'status' => SubscriptionPlanChange::STATUS_CANCELLED,
                     'cancelled_by' => $actor->getKey(),
                     'cancelled_at' => $locked->cancelled_at?->toIso8601String(),
+                    'cancellation_reason' => $this->normalizeReason($reason),
                 ],
                 $actor,
             );
@@ -431,23 +417,72 @@ class PlanChangeService
     public function applyScheduledChanges(?Carbon $effectiveAt = null): int
     {
         $effectiveAt ??= now();
+
+        $houseIds = SubscriptionPlanChange::query()
+            ->withoutGlobalScope(HouseScope::class)
+            ->where('change_type', SubscriptionPlanChange::TYPE_DOWNGRADE)
+            ->where('status', SubscriptionPlanChange::STATUS_SCHEDULED)
+            ->whereDate('effective_date', '<=', $effectiveAt->toDateString())
+            ->distinct()
+            ->pluck('house_id');
+
         $applied = 0;
 
-        DB::transaction(function () use ($effectiveAt, &$applied): void {
+        foreach ($houseIds as $houseId) {
+            $house = House::query()->find($houseId);
+
+            if ($house === null || ! $house->isActive()) {
+                continue;
+            }
+
+            $applied += (int) $this->context->run(
+                $house,
+                fn (): int => $this->applyScheduledForHouse($house, $effectiveAt),
+            );
+        }
+
+        return $applied;
+    }
+
+    private function applyScheduledForHouse(House $house, Carbon $effectiveAt): int
+    {
+        return DB::transaction(function () use ($house, $effectiveAt): int {
+            $lockedHouse = House::query()
+                ->whereKey($house->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (! $lockedHouse->isActive()) {
+                return 0;
+            }
+
             $changes = SubscriptionPlanChange::query()
+                ->where('house_id', $lockedHouse->getKey())
                 ->where('change_type', SubscriptionPlanChange::TYPE_DOWNGRADE)
                 ->where('status', SubscriptionPlanChange::STATUS_SCHEDULED)
                 ->whereDate('effective_date', '<=', $effectiveAt->toDateString())
+                ->orderBy('id')
                 ->lockForUpdate()
                 ->get();
+
+            $applied = 0;
 
             foreach ($changes as $change) {
                 $subscription = Subscription::query()
                     ->whereKey($change->subscription_id)
+                    ->where('house_id', $lockedHouse->getKey())
                     ->lockForUpdate()
                     ->first();
 
                 if ($subscription === null) {
+                    continue;
+                }
+
+                if (! in_array($subscription->statusEnum(), [
+                    SubscriptionStatus::Active,
+                    SubscriptionStatus::Trialing,
+                    SubscriptionStatus::Expired,
+                ], true)) {
                     continue;
                 }
 
@@ -466,6 +501,7 @@ class PlanChangeService
                     $planSnapshot,
                     $priceSnapshot,
                     $change->effective_date?->toDateString(),
+                    true,
                 );
 
                 $change->markApplied();
@@ -483,30 +519,27 @@ class PlanChangeService
                     null,
                 );
 
-                $house = House::query()->find($subscription->house_id);
-                if ($house !== null) {
-                    $this->notifications->notifyHouseMembers(
-                        $house,
-                        'subscription.downgraded',
-                        'Subscription downgraded',
-                        'Your subscription plan was downgraded and is effective now.',
-                        [
-                            'entity_type' => 'plan_change',
-                            'entity_id' => $change->getKey(),
-                            'change_id' => $change->getKey(),
-                            'change_type' => 'downgrade',
-                            'effective_date' => $change->effective_date?->toDateString(),
-                            'action_url' => rtrim((string) config('app.url'), '/').'/billing/subscription',
-                        ],
-                        'subscription.downgraded:'.$change->getKey(),
-                    );
-                }
+                $this->notifications->notifyHouseMembers(
+                    $lockedHouse,
+                    'subscription.downgraded',
+                    'Subscription downgraded',
+                    'Your subscription plan was downgraded and is effective now.',
+                    [
+                        'entity_type' => 'plan_change',
+                        'entity_id' => $change->getKey(),
+                        'change_id' => $change->getKey(),
+                        'change_type' => 'downgrade',
+                        'effective_date' => $change->effective_date?->toDateString(),
+                        'action_url' => rtrim((string) config('app.url'), '/').'/billing/subscription',
+                    ],
+                    'subscription.downgraded:'.$change->getKey(),
+                );
 
                 $applied++;
             }
-        });
 
-        return $applied;
+            return $applied;
+        });
     }
 
     private function assertNoPendingChange(House $house, Subscription $subscription): void
@@ -530,6 +563,8 @@ class PlanChangeService
         }
 
         $hasPendingChange = SubscriptionPlanChange::query()
+            ->withoutGlobalScope(HouseScope::class)
+            ->where('house_id', $house->getKey())
             ->where('subscription_id', $subscription->getKey())
             ->whereIn('status', [
                 SubscriptionPlanChange::STATUS_PENDING_PAYMENT,
@@ -548,29 +583,68 @@ class PlanChangeService
     }
 
     /**
-     * @return array<string, mixed>
+     * @param  array<string, mixed>  $oldPlanSnapshot
      */
-    private function planSnapshot(Plan $plan): array
+    private function oldCyclePrice(Subscription $subscription, array $oldPlanSnapshot): string
     {
-        $limits = $plan->limits
-            ->mapWithKeys(fn (PlanLimit $limit): array => [$limit->key => $limit->value])
-            ->all();
+        $priceSnapshot = is_array($subscription->price_snapshot)
+            ? $subscription->price_snapshot
+            : [];
 
-        return [
-            'id' => $plan->getKey(),
-            'name' => $plan->name,
-            'slug' => $plan->slug,
-            'description' => $plan->description,
-            'features' => $plan->features
-                ->map(fn ($feature): array => [
-                    'id' => $feature->getKey(),
-                    'name' => $feature->name,
-                    'slug' => $feature->slug,
-                ])
-                ->values()
-                ->all(),
-            'limits' => $limits === [] ? (object) [] : $limits,
-        ];
+        foreach (['final_price', 'total', 'paid_amount', 'subtotal'] as $key) {
+            if (isset($priceSnapshot[$key]) && is_scalar($priceSnapshot[$key])) {
+                return Money::normalize((string) $priceSnapshot[$key]);
+            }
+        }
+
+        $planPrice = $priceSnapshot['plan_price'] ?? null;
+        if (is_scalar($planPrice)) {
+            $planDiscount = $priceSnapshot['plan_discount'] ?? '0.00';
+
+            return Money::subtract(
+                (string) $planPrice,
+                is_scalar($planDiscount) ? (string) $planDiscount : '0.00',
+            );
+        }
+
+        $fallback = $oldPlanSnapshot['price'] ?? '0.00';
+
+        return Money::normalize(is_scalar($fallback) ? (string) $fallback : '0.00');
+    }
+
+    private function normalizeReason(?string $reason): ?string
+    {
+        if ($reason === null) {
+            return null;
+        }
+
+        $normalized = trim($reason);
+
+        return $normalized === '' ? null : $normalized;
+    }
+
+    /**
+     * @return array{0: Plan, 1: PlanPrice}
+     */
+    private function resolveTarget(int $planId, string $billingCycle): array
+    {
+        $targetPlan = Plan::query()
+            ->purchasable()
+            ->whereKey($planId)
+            ->with(Plan::detailRelations(true))
+            ->firstOrFail();
+
+        $targetPrice = $targetPlan->prices->first(
+            fn (PlanPrice $price): bool => $price->billing_cycle->value === $billingCycle,
+        );
+
+        if ($targetPrice === null) {
+            throw ValidationException::withMessages([
+                'billing_cycle' => ['The selected billing cycle is not available for this plan.'],
+            ]);
+        }
+
+        return [$targetPlan, $targetPrice];
     }
 
     /**
@@ -592,6 +666,7 @@ class PlanChangeService
             'subtotal' => $target['subtotal'],
             'coupon_discount' => $target['coupon_discount'],
             'tax_amount' => $target['tax_amount'],
+            'final_price' => $target['total'],
             'total' => $target['total'],
         ];
     }

@@ -73,7 +73,29 @@ class PaymentVerificationService
                         ->whereKey($order->plan_change_id)
                         ->lockForUpdate()
                         ->firstOrFail();
-                    $change->markRejected($actor);
+
+                    if ($change->status === SubscriptionPlanChange::STATUS_PENDING_PAYMENT) {
+                        $previousChangeStatus = $change->status;
+                        $change->markRejected($actor);
+
+                        $this->auditLog->record(
+                            'subscription_plan_change.rejected',
+                            $change,
+                            ['status' => $previousChangeStatus],
+                            [
+                                'status' => SubscriptionPlanChange::STATUS_REJECTED,
+                                'subscription_id' => $change->subscription_id,
+                                'subscription_order_id' => $order->getKey(),
+                                'payment_id' => $payment->getKey(),
+                                'old_plan_id' => $change->old_plan_id,
+                                'new_plan_id' => $change->new_plan_id,
+                                'rejection_reason' => $reason,
+                                'rejected_by' => $actor->getKey(),
+                                'rejected_at' => $change->approved_at?->toIso8601String(),
+                            ],
+                            $actor,
+                        );
+                    }
                 }
 
                 $this->auditLog->record(

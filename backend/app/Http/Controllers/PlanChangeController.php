@@ -2,8 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\FormatsOrderPayloads;
+use App\Http\Controllers\Concerns\FormatsPlanChangePayloads;
 use App\Http\Controllers\Concerns\ResolvesHouseSubscription;
 use App\Http\Requests\CancelPlanChangeRequest;
+use App\Http\Requests\ConfirmDowngradeRequest;
+use App\Http\Requests\ConfirmUpgradeRequest;
+use App\Http\Requests\IndexPlanChangeRequest;
 use App\Http\Requests\PlanChangePreviewRequest;
 use App\Models\House;
 use App\Models\SubscriptionPlanChange;
@@ -12,6 +17,7 @@ use Illuminate\Http\JsonResponse;
 
 class PlanChangeController extends Controller
 {
+    use FormatsOrderPayloads, FormatsPlanChangePayloads;
     use ResolvesHouseSubscription;
 
     public function __construct(private readonly PlanChangeService $planChanges) {}
@@ -23,12 +29,13 @@ class PlanChangeController extends Controller
             (string) $request->validated('plan_id'),
             (string) $request->validated('billing_cycle'),
             $request->validated('coupon_code'),
+            $request->user(),
         );
 
         return response()->json(['plan_change' => $preview]);
     }
 
-    public function confirmUpgrade(PlanChangePreviewRequest $request, int $subscription): JsonResponse
+    public function confirmUpgrade(ConfirmUpgradeRequest $request, int $subscription): JsonResponse
     {
         $house = tenant();
         $user = $request->user();
@@ -45,13 +52,13 @@ class PlanChangeController extends Controller
         );
 
         return response()->json([
-            'plan_change' => $this->payload($result['change']),
-            'order' => $this->formatOrder($result['order']),
+            'plan_change' => $this->planChangePayload($result['change']),
+            'order' => $this->orderPayload($result['order']),
             'preview' => $result['preview'],
         ], 201);
     }
 
-    public function confirmDowngrade(PlanChangePreviewRequest $request, int $subscription): JsonResponse
+    public function confirmDowngrade(ConfirmDowngradeRequest $request, int $subscription): JsonResponse
     {
         $house = tenant();
         $user = $request->user();
@@ -60,14 +67,17 @@ class PlanChangeController extends Controller
             abort(403);
         }
 
-        $change = $this->planChanges->confirmDowngrade(
+        $result = $this->planChanges->confirmDowngrade(
             $this->findHouseSubscription($subscription),
             $request->validated(),
             $user,
             $house,
         );
 
-        return response()->json(['plan_change' => $this->payload($change)], 201);
+        return response()->json([
+            'plan_change' => $this->planChangePayload($result['change']),
+            'preview' => $result['preview'],
+        ], 201);
     }
 
     public function cancel(CancelPlanChangeRequest $request, int $planChange): JsonResponse
@@ -79,24 +89,32 @@ class PlanChangeController extends Controller
             abort(403);
         }
 
-        $change = $this->planChanges->cancel($this->findHousePlanChange($planChange), $user, $house);
+        $change = $this->planChanges->cancel(
+            $this->findHousePlanChange($planChange),
+            $user,
+            $house,
+            $request->validated('reason'),
+        );
 
-        return response()->json(['plan_change' => $this->payload($change)]);
+        return response()->json(['plan_change' => $this->planChangePayload($change)]);
     }
 
-    public function index(int $subscription): JsonResponse
+    public function index(IndexPlanChangeRequest $request, int $subscription): JsonResponse
     {
         $subscriptionModel = $this->findHouseSubscription($subscription);
         $this->planChanges->applyScheduledChanges();
 
+        $filters = $request->validated();
         $changes = SubscriptionPlanChange::query()
             ->where('subscription_id', $subscriptionModel->getKey())
+            ->with('order')
             ->latest('created_at')
-            ->paginate(request()->integer('per_page', 20));
+            ->orderByDesc('id')
+            ->paginate((int) ($filters['per_page'] ?? 20));
 
         return response()->json([
             'plan_changes' => $changes->getCollection()
-                ->map(fn (SubscriptionPlanChange $change): array => $this->payload($change))
+                ->map(fn (SubscriptionPlanChange $change): array => $this->planChangePayload($change))
                 ->values()
                 ->all(),
             'meta' => [
@@ -113,48 +131,5 @@ class PlanChangeController extends Controller
         return SubscriptionPlanChange::query()
             ->whereKey($planChangeId)
             ->firstOrFail();
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function payload(SubscriptionPlanChange $change): array
-    {
-        return [
-            'id' => $change->getKey(),
-            'subscription_id' => $change->subscription_id,
-            'order_id' => $change->subscription_order_id,
-            'payment_id' => $change->payment_id,
-            'change_type' => $change->change_type,
-            'status' => $change->status,
-            'old_plan_id' => $change->old_plan_id,
-            'new_plan_id' => $change->new_plan_id,
-            'old_billing_cycle' => $change->old_billing_cycle,
-            'new_billing_cycle' => $change->new_billing_cycle,
-            'old_duration_days' => $change->old_duration_days,
-            'new_duration_days' => $change->new_duration_days,
-            'effective_date' => $change->effective_date?->toDateString(),
-            'credit_amount' => (string) $change->credit_amount,
-            'charge_amount' => (string) $change->charge_amount,
-            'currency' => $change->currency,
-            'reason' => $change->reason,
-            'created_at' => $change->created_at?->toIso8601String(),
-        ];
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function formatOrder($order): array
-    {
-        return [
-            'id' => $order->getKey(),
-            'order_number' => $order->order_number,
-            'status' => $order->status->value,
-            'order_type' => $order->order_type,
-            'plan_change_id' => $order->plan_change_id,
-            'total' => (string) $order->total_amount,
-            'currency' => $order->currency,
-        ];
     }
 }

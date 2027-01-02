@@ -1,4 +1,5 @@
 import { apiBaseUrl, isRecord, request } from "@/lib/auth";
+import { parsePlanChangeRecord, type PlanChangeRecord } from "@/lib/plan-change";
 
 export interface InvoiceRecord {
   id: number;
@@ -32,6 +33,7 @@ export interface BillingHistory {
   payments: unknown[];
   invoices: InvoiceRecord[];
   renewals: unknown[];
+  plan_changes: PlanChangeRecord[];
 }
 
 function requireRecord(value: unknown, message: string): Record<string, unknown> {
@@ -107,6 +109,9 @@ export async function getHouseBillingHistory(): Promise<BillingHistory> {
     payments: Array.isArray(body.payments) ? body.payments : [],
     invoices: Array.isArray(body.invoices) ? body.invoices.map(parseInvoice) : [],
     renewals: Array.isArray(body.renewals) ? body.renewals : [],
+    plan_changes: Array.isArray(body.plan_changes)
+      ? body.plan_changes.map((change) => parsePlanChangeRecord(change))
+      : [],
   };
 }
 

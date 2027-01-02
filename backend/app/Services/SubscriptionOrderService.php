@@ -7,6 +7,7 @@ use App\Exceptions\InvalidOrderStatusTransitionException;
 use App\Models\House;
 use App\Models\Scopes\HouseScope;
 use App\Models\SubscriptionOrder;
+use App\Models\SubscriptionPlanChange;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
@@ -204,6 +205,13 @@ class SubscriptionOrderService
         $order->status = $target;
         $order->save();
 
+        if (in_array($target, [
+            SubscriptionOrderStatus::Cancelled,
+            SubscriptionOrderStatus::Expired,
+        ], true)) {
+            $this->cancelPendingPlanChange($order, $actor, $target->value);
+        }
+
         $this->auditLog->record(
             $event,
             $order,
@@ -217,5 +225,38 @@ class SubscriptionOrderService
         );
 
         return $order;
+    }
+
+    private function cancelPendingPlanChange(SubscriptionOrder $order, ?User $actor, string $reason): void
+    {
+        if (! $order->isPlanChange() || $order->plan_change_id === null) {
+            return;
+        }
+
+        $change = SubscriptionPlanChange::query()
+            ->whereKey($order->plan_change_id)
+            ->lockForUpdate()
+            ->first();
+
+        if ($change === null || $change->status !== SubscriptionPlanChange::STATUS_PENDING_PAYMENT) {
+            return;
+        }
+
+        $previousStatus = $change->status;
+        $change->markCancelled($actor);
+
+        $this->auditLog->record(
+            'subscription_plan_change.cancelled',
+            $change,
+            ['status' => $previousStatus],
+            [
+                'status' => SubscriptionPlanChange::STATUS_CANCELLED,
+                'cancellation_reason' => $reason,
+                'subscription_order_id' => $order->getKey(),
+                'cancelled_by' => $actor?->getKey(),
+                'cancelled_at' => $change->cancelled_at?->toIso8601String(),
+            ],
+            $actor,
+        );
     }
 }

@@ -115,7 +115,8 @@ class SubscriptionPlanChange extends Model
             $target = (string) $change->status;
 
             if (! $change->isDirty('status')) {
-                if ($change->isDirty(['approved_by', 'approved_at', 'cancelled_by', 'cancelled_at'])) {
+                if (! $change->controlledMutation
+                    && $change->isDirty(['approved_by', 'approved_at', 'cancelled_by', 'cancelled_at'])) {
                     throw new LogicException('Plan-change metadata can only change with a controlled status transition.');
                 }
 
@@ -203,8 +204,8 @@ class SubscriptionPlanChange extends Model
 
     public function markCancelled(?User $actor = null): bool
     {
-        if ($this->status !== self::STATUS_SCHEDULED) {
-            throw new LogicException('Only scheduled downgrades can be cancelled.');
+        if (! in_array($this->status, [self::STATUS_SCHEDULED, self::STATUS_PENDING_PAYMENT], true)) {
+            throw new LogicException('Only pending upgrades or scheduled downgrades can be cancelled.');
         }
 
         $this->controlledMutation = true;

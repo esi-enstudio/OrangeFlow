@@ -284,6 +284,25 @@ class SubscriptionService
         $change->markApplied($actor, $payment);
 
         $this->auditLog->record(
+            'subscription_plan_change.approved',
+            $change,
+            ['status' => SubscriptionPlanChange::STATUS_PENDING_PAYMENT],
+            [
+                'status' => SubscriptionPlanChange::STATUS_APPLIED,
+                'subscription_id' => $subscription->getKey(),
+                'subscription_order_id' => $lockedOrder->getKey(),
+                'payment_id' => $payment?->getKey(),
+                'old_plan_id' => $change->old_plan_id,
+                'new_plan_id' => $change->new_plan_id,
+                'credit_amount' => (string) $change->credit_amount,
+                'charge_amount' => (string) $change->charge_amount,
+                'approved_by' => $actor?->getKey(),
+                'approved_at' => $change->approved_at?->toIso8601String(),
+            ],
+            $actor,
+        );
+
+        $this->auditLog->record(
             'subscription_plan_change.applied',
             $change,
             [

@@ -6,6 +6,7 @@ use App\Models\House;
 use App\Models\Invoice;
 use App\Models\PaymentSubmission;
 use App\Models\SubscriptionOrder;
+use App\Models\SubscriptionPlanChange;
 use App\Models\SubscriptionRenewal;
 
 class BillingHistoryService
@@ -40,6 +41,13 @@ class BillingHistoryService
                 ->where('house_id', $house->getKey())
                 ->with(['order', 'payment', 'approvedBy'])
                 ->orderByDesc('approved_at')
+                ->orderByDesc('id')
+                ->limit(100)
+                ->get(),
+            'plan_changes' => SubscriptionPlanChange::query()
+                ->where('house_id', $house->getKey())
+                ->with('order')
+                ->orderByDesc('created_at')
                 ->orderByDesc('id')
                 ->limit(100)
                 ->get(),
