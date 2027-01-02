@@ -14,6 +14,9 @@ class MoneyTest extends TestCase
         $this->assertSame('1000.50', Money::normalize('1000.5'));
         $this->assertSame('0.01', Money::normalize('0.01'));
         $this->assertSame('9999999999.99', Money::normalize('9999999999.99'));
+        $this->assertSame('0.50', Money::normalize('.5'));
+        $this->assertSame('1000.00', Money::normalize('+1000'));
+        $this->assertSame('-0.50', Money::normalize('-.5'));
     }
 
     public function test_add_and_subtract_use_exact_decimal_math(): void

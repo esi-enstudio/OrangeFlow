@@ -24,6 +24,16 @@ final class Money
             return '0.00';
         }
 
+        if (str_starts_with($normalized, '+')) {
+            $normalized = substr($normalized, 1);
+        }
+
+        if (str_starts_with($normalized, '.')) {
+            $normalized = '0'.$normalized;
+        } elseif (str_starts_with($normalized, '-.')) {
+            $normalized = '-0'.substr($normalized, 1);
+        }
+
         return bcadd($normalized, '0', 2);
     }
 

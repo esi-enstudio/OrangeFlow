@@ -39,6 +39,7 @@ import {
   buildPlanInput,
   draftFromPlan,
   emptyPlanDraft,
+  isValidLimitKey,
   slugify,
   validatePlanDraft,
   type PlanFormDraft,
@@ -102,7 +103,8 @@ function normalizeServerErrors(
         (limit) => limit.key.trim() === limitMatch[1],
       );
       if (customIndex >= 0) {
-        normalized[`limits.custom_${customIndex}.key`] = message;
+        const keyIsValid = isValidLimitKey(limitMatch[1]);
+        normalized[`limits.custom_${customIndex}.${keyIsValid ? "value" : "key"}`] = message;
         continue;
       }
     }

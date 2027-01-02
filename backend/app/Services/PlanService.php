@@ -10,6 +10,7 @@ use App\Models\PlanPrice;
 use App\Models\Scopes\HouseScope;
 use App\Models\Subscription;
 use App\Models\User;
+use App\Support\Money;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -33,17 +34,7 @@ class PlanService
                 'is_active' => $data['is_active'] ?? true,
             ]);
 
-            if (array_key_exists('prices', $data)) {
-                $this->syncPrices($plan, $data['prices']);
-            }
-
-            if (array_key_exists('feature_ids', $data)) {
-                $plan->features()->sync($data['feature_ids']);
-            }
-
-            if (array_key_exists('limits', $data)) {
-                $this->syncLimits($plan, $data['limits']);
-            }
+            $this->syncDetails($plan, $data);
 
             $plan = $this->loadPlan($plan);
             $this->auditLog->record('plan.created', $plan, [], $this->snapshot($plan), $actor);
@@ -73,17 +64,7 @@ class PlanService
                 $plan->save();
             }
 
-            if (array_key_exists('prices', $data)) {
-                $this->syncPrices($plan, $data['prices']);
-            }
-
-            if (array_key_exists('feature_ids', $data)) {
-                $plan->features()->sync($data['feature_ids']);
-            }
-
-            if (array_key_exists('limits', $data)) {
-                $this->syncLimits($plan, $data['limits']);
-            }
+            $this->syncDetails($plan, $data);
 
             $plan->refresh();
             $plan = $this->loadPlan($plan);
@@ -130,17 +111,27 @@ class PlanService
         });
     }
 
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function syncDetails(Plan $plan, array $data): void
+    {
+        if (array_key_exists('prices', $data)) {
+            $this->syncPrices($plan, $data['prices']);
+        }
+
+        if (array_key_exists('feature_ids', $data)) {
+            $plan->features()->sync($data['feature_ids']);
+        }
+
+        if (array_key_exists('limits', $data)) {
+            $this->syncLimits($plan, $data['limits']);
+        }
+    }
+
     private function loadPlan(Plan $plan): Plan
     {
-        return $plan->load([
-            'prices' => fn ($query) => $query
-                ->where('is_current', true)
-                ->orderBy('id'),
-            'features' => fn ($query) => $query
-                ->orderBy('sort_order')
-                ->orderBy('name'),
-            'limits' => fn ($query) => $query->orderBy('key'),
-        ]);
+        return $plan->load(Plan::detailRelations());
     }
 
     /**
@@ -236,19 +227,7 @@ class PlanService
             $value = number_format($value, 2, '.', '');
         }
 
-        $normalized = trim((string) $value);
-
-        if (str_starts_with($normalized, '+')) {
-            $normalized = substr($normalized, 1);
-        }
-
-        if (str_starts_with($normalized, '.')) {
-            $normalized = '0'.$normalized;
-        } elseif (str_starts_with($normalized, '-.')) {
-            $normalized = '-0'.substr($normalized, 1);
-        }
-
-        return bcadd($normalized, '0', 2);
+        return Money::normalize((string) $value);
     }
 
     /**
@@ -264,7 +243,7 @@ class PlanService
             'is_popular' => $plan->is_popular,
             'is_active' => $plan->is_active,
             'prices' => $plan->prices
-                ->sortBy(fn (PlanPrice $price): int => array_search($price->billing_cycle, BillingCycle::cases(), true))
+                ->sortBy(fn (PlanPrice $price): int => $price->billing_cycle->sortOrder())
                 ->map(fn (PlanPrice $price): array => [
                     'billing_cycle' => $price->billing_cycle->value,
                     'price' => $price->price,

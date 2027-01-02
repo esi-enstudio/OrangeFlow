@@ -16,6 +16,10 @@ class BillingCycleTest extends TestCase
         $this->assertSame('Monthly', BillingCycle::Monthly->label());
         $this->assertSame('Quarterly', BillingCycle::Quarterly->label());
         $this->assertSame('Yearly', BillingCycle::Yearly->label());
+
+        $this->assertSame(0, BillingCycle::Monthly->sortOrder());
+        $this->assertSame(1, BillingCycle::Quarterly->sortOrder());
+        $this->assertSame(2, BillingCycle::Yearly->sortOrder());
     }
 
     public function test_unknown_billing_cycles_are_rejected(): void

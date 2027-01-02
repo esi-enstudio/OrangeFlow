@@ -14,7 +14,7 @@ class PlanController extends Controller
     {
         $plans = Plan::query()
             ->purchasable()
-            ->with($this->relations())
+            ->with(Plan::detailRelations(true))
             ->orderBy('display_order')
             ->orderBy('id')
             ->get()
@@ -26,30 +26,12 @@ class PlanController extends Controller
 
     public function show(Plan $plan): JsonResponse
     {
-        abort_unless(
-            $plan->is_active && $plan->currentPrices()->exists(),
-            404,
-        );
-
-        $plan->load($this->relations());
+        $plan = Plan::query()
+            ->purchasable()
+            ->whereKey($plan->getKey())
+            ->with(Plan::detailRelations(true))
+            ->firstOrFail();
 
         return response()->json(['plan' => $this->publicPlanPayload($plan)]);
-    }
-
-    /**
-     * @return array<string, \Closure>
-     */
-    private function relations(): array
-    {
-        return [
-            'prices' => fn ($query) => $query
-                ->where('is_current', true)
-                ->orderBy('id'),
-            'features' => fn ($query) => $query
-                ->where('is_active', true)
-                ->orderBy('sort_order')
-                ->orderBy('name'),
-            'limits' => fn ($query) => $query->orderBy('key'),
-        ];
     }
 }

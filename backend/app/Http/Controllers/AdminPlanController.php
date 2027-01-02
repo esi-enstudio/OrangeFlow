@@ -21,7 +21,7 @@ class AdminPlanController extends Controller
         Gate::authorize('viewAny', Plan::class);
 
         $plans = Plan::query()
-            ->with($this->relations())
+            ->with(Plan::detailRelations())
             ->orderBy('display_order')
             ->orderBy('name')
             ->get()
@@ -42,7 +42,7 @@ class AdminPlanController extends Controller
     {
         Gate::authorize('view', $plan);
 
-        $plan->load($this->relations());
+        $plan->load(Plan::detailRelations());
 
         return response()->json(['plan' => $this->adminPlanPayload($plan)]);
     }
@@ -64,21 +64,5 @@ class AdminPlanController extends Controller
         $planService->archive($plan, $request->user());
 
         return response()->noContent();
-    }
-
-    /**
-     * @return array<string, \Closure>
-     */
-    private function relations(): array
-    {
-        return [
-            'prices' => fn ($query) => $query
-                ->where('is_current', true)
-                ->orderBy('id'),
-            'features' => fn ($query) => $query
-                ->orderBy('sort_order')
-                ->orderBy('name'),
-            'limits' => fn ($query) => $query->orderBy('key'),
-        ];
     }
 }

@@ -274,16 +274,7 @@ class CheckoutService
         $plan = Plan::query()
             ->purchasable()
             ->whereKey($planId)
-            ->with([
-                'prices' => fn ($query) => $query
-                    ->where('is_current', true)
-                    ->orderBy('id'),
-                'features' => fn ($query) => $query
-                    ->where('is_active', true)
-                    ->orderBy('sort_order')
-                    ->orderBy('name'),
-                'limits' => fn ($query) => $query->orderBy('key'),
-            ])
+            ->with(Plan::detailRelations(true))
             ->first();
 
         if ($plan === null) {

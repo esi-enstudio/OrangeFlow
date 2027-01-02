@@ -78,4 +78,26 @@ class Plan extends Model
             ->where('is_active', true)
             ->whereHas('prices', fn (Builder $prices): Builder => $prices->where('is_current', true));
     }
+
+    /**
+     * Eager-loading relations shared by admin, public, checkout, and plan-change payloads.
+     *
+     * @return array<string, \Closure>
+     */
+    public static function detailRelations(bool $onlyActiveFeatures = false): array
+    {
+        return [
+            'prices' => fn ($query) => $query
+                ->where('is_current', true)
+                ->orderBy('id'),
+            'features' => fn ($query) => $query
+                ->when(
+                    $onlyActiveFeatures,
+                    fn ($features) => $features->where('is_active', true),
+                )
+                ->orderBy('sort_order')
+                ->orderBy('name'),
+            'limits' => fn ($query) => $query->orderBy('key'),
+        ];
+    }
 }

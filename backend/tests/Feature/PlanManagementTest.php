@@ -333,6 +333,54 @@ class PlanManagementTest extends TestCase
         $originalPrice->save();
     }
 
+    public function test_normalized_price_values_do_not_create_duplicate_versions_and_prices_cannot_be_deleted(): void
+    {
+        $superAdmin = $this->superAdmin();
+        $this->actingAs($superAdmin);
+
+        $planId = $this->postJson('/api/admin/plans', [
+            'name' => 'Stable Price Plan',
+            'slug' => 'stable-price-plan',
+            'prices' => [
+                [
+                    'billing_cycle' => 'monthly',
+                    'price' => '1500',
+                    'discount' => '0',
+                    'duration_days' => 30,
+                ],
+            ],
+        ])
+            ->assertCreated()
+            ->assertJsonPath('plan.prices.0.price', '1500.00')
+            ->assertJsonPath('plan.prices.0.version', 1)
+            ->json('plan.id');
+
+        $priceId = (int) $this->getJson("/api/admin/plans/{$planId}")
+            ->assertOk()
+            ->json('plan.prices.0.id');
+
+        $this->patchJson("/api/admin/plans/{$planId}", [
+            'prices' => [
+                [
+                    'billing_cycle' => 'monthly',
+                    'price' => '1500.00',
+                    'discount' => '0.00',
+                    'duration_days' => 30,
+                ],
+            ],
+        ])
+            ->assertOk()
+            ->assertJsonPath('plan.prices.0.id', $priceId)
+            ->assertJsonPath('plan.prices.0.version', 1);
+
+        $this->assertDatabaseCount('plan_prices', 1);
+
+        $price = PlanPrice::query()->findOrFail($priceId);
+
+        $this->expectException(LogicException::class);
+        $price->delete();
+    }
+
     public function test_updating_a_plan_replaces_current_billing_cycles_feature_assignment_and_limits(): void
     {
         $superAdmin = $this->superAdmin();

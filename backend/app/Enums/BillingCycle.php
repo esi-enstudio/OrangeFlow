@@ -25,4 +25,13 @@ enum BillingCycle: string
             self::Yearly => 365,
         };
     }
+
+    public function sortOrder(): int
+    {
+        return match ($this) {
+            self::Monthly => 0,
+            self::Quarterly => 1,
+            self::Yearly => 2,
+        };
+    }
 }

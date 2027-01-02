@@ -83,6 +83,10 @@ const MONEY_PATTERN = /^\d+(?:\.\d{1,2})?$/;
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const LIMIT_KEY_PATTERN = /^[a-z][a-z0-9_]{0,99}$/;
 
+export function isValidLimitKey(value: string): boolean {
+  return LIMIT_KEY_PATTERN.test(value);
+}
+
 function isIntegerInRange(value: string, min: number, max: number): boolean {
   if (!/^-?\d+$/.test(value)) return false;
   const parsed = Number(value);
@@ -172,7 +176,7 @@ export function validatePlanDraft(draft: PlanFormDraft): Record<string, string> 
       return;
     }
 
-    if (!LIMIT_KEY_PATTERN.test(key)) {
+    if (!isValidLimitKey(key)) {
       errors[`limits.custom_${index}.key`] =
         "Use lowercase letters, numbers, and underscores, starting with a letter.";
       return;

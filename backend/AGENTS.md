@@ -425,6 +425,7 @@ Also run static analysis if the project has PHPStan, Larastan, or another config
 - Investigate failures before reporting completion.
 - Distinguish pre-existing failures from newly introduced failures.
 - Do not claim complete verification when only a limited test subset was executed.
+- After completing any task that changes browser-reachable behavior, you MUST verify it with Playwright (`cd frontend && npm run test:e2e` or a focused spec) before reporting done. If the task is not Playwright-testable, state that explicitly in the report.
 
 # 10. FRONTEND & API INTEGRATION
 

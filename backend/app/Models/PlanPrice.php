@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\BillingCycle;
+use App\Support\Money;
 use Database\Factories\PlanPriceFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -71,6 +72,6 @@ class PlanPrice extends Model
 
     public function finalPrice(): string
     {
-        return bcsub((string) $this->price, (string) $this->discount, 2);
+        return Money::subtract((string) $this->price, (string) $this->discount);
     }
 }

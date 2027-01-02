@@ -89,6 +89,22 @@ curl http://localhost:8002/api/health   # API health: {"status":"ok","service":"
 docker compose exec app php artisan test # Laravel tests
 ```
 
+### Mandatory Playwright verification (after every task)
+
+- After completing **every task**, before reporting it done, verify it with **Playwright** whenever the task changes browser-reachable behavior (pages, forms, navigation, UI state, or user-facing API flows).
+- Run Playwright from `frontend/`:
+  ```bash
+  cd frontend && npm run test:e2e
+  # or a focused spec
+  cd frontend && npx playwright test e2e/<spec>.spec.ts
+  ```
+- Start the Docker backend (`docker compose up -d`) and the frontend (`cd frontend && npm run dev`) first if they are not already running. Playwright can reuse an already-running dev server.
+- Set `E2E_SUPER_ADMIN_EMAIL` and `E2E_SUPER_ADMIN_PASSWORD` for specs that need a Super Admin login; never commit real credentials. If a fresh local account is needed, create a temporary local user with OTP login disabled and remove it after the run.
+- If the task cannot be checked with Playwright (for example, backend-only logic, documentation, or infrastructure changes), say so explicitly in the final report and rely on the appropriate automated tests instead. Do not claim Playwright verification without actually running it.
+- Add or update Playwright specs under `frontend/e2e/` when a task introduces or changes a browser-testable flow.
+
+This instruction supersedes any default workflow that stops at lint/unit tests.
+
 ## Environment and secrets
 
 - Never commit `.env`, `.env.local`, `.env*.local`, `vendor/`, or `node_modules/`.

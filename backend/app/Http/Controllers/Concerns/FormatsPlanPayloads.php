@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Concerns;
 
-use App\Enums\BillingCycle;
 use App\Models\Feature;
 use App\Models\Plan;
 use App\Models\PlanLimit;
@@ -56,12 +55,7 @@ trait FormatsPlanPayloads
                 ->all(),
             'features' => $plan->features
                 ->where('is_active', true)
-                ->map(fn (Feature $feature): array => [
-                    'id' => $feature->getKey(),
-                    'name' => $feature->name,
-                    'slug' => $feature->slug,
-                    'description' => $feature->description,
-                ])
+                ->map(fn (Feature $feature): array => $this->publicFeaturePayload($feature))
                 ->values()
                 ->all(),
             'limits' => $this->planLimitsPayload($plan),
@@ -84,19 +78,26 @@ trait FormatsPlanPayloads
     }
 
     /**
+     * @return array<string, mixed>
+     */
+    private function publicFeaturePayload(Feature $feature): array
+    {
+        return [
+            'id' => $feature->getKey(),
+            'name' => $feature->name,
+            'slug' => $feature->slug,
+            'description' => $feature->description,
+        ];
+    }
+
+    /**
      * @return Collection<int, PlanPrice>
      */
-    private function currentPlanPrices(Plan $plan)
+    private function currentPlanPrices(Plan $plan): Collection
     {
-        $order = [
-            BillingCycle::Monthly->value => 0,
-            BillingCycle::Quarterly->value => 1,
-            BillingCycle::Yearly->value => 2,
-        ];
-
         return $plan->prices
             ->where('is_current', true)
-            ->sortBy(fn (PlanPrice $price): int => $order[$price->billing_cycle->value] ?? 99)
+            ->sortBy(fn (PlanPrice $price): int => $price->billing_cycle->sortOrder())
             ->values();
     }
 

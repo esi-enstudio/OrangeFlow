@@ -2,10 +2,60 @@
 
 namespace App\Http\Requests\Concerns;
 
+use App\Enums\BillingCycle;
+use App\Support\Money;
+use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 trait ValidatesPlanInput
 {
+    /**
+     * @return array<string, ValidationRule|array<mixed>|string>
+     */
+    protected function planRules(?int $ignorePlanId = null, bool $updating = false): array
+    {
+        $slugRules = $updating
+            ? ['sometimes', 'required', 'string', 'max:255']
+            : ['required', 'string', 'max:255'];
+
+        $slugRules[] = 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/';
+        $slugRules[] = $ignorePlanId === null
+            ? Rule::unique('plans', 'slug')
+            : Rule::unique('plans', 'slug')->ignore($ignorePlanId);
+
+        return [
+            'name' => $updating
+                ? ['sometimes', 'required', 'string', 'max:255']
+                : ['required', 'string', 'max:255'],
+            'slug' => $slugRules,
+            'description' => ['sometimes', 'nullable', 'string', 'max:5000'],
+            'display_order' => ['sometimes', 'integer', 'min:0', 'max:65535'],
+            'is_popular' => ['sometimes', 'boolean'],
+            'is_active' => ['sometimes', 'boolean'],
+            'prices' => ['sometimes', 'array', 'list', 'max:3'],
+            'prices.*' => ['required', 'array'],
+            'prices.*.billing_cycle' => [
+                'required',
+                'string',
+                Rule::enum(BillingCycle::class),
+                'distinct',
+            ],
+            'prices.*.price' => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:9999999999.99'],
+            'prices.*.discount' => ['sometimes', 'numeric', 'decimal:0,2', 'min:0', 'max:9999999999.99'],
+            'prices.*.duration_days' => ['required', 'integer', 'min:1', 'max:3650'],
+            'feature_ids' => ['sometimes', 'array', 'list'],
+            'feature_ids.*' => [
+                'required',
+                'integer',
+                'distinct',
+                Rule::exists('features', 'id'),
+            ],
+            'limits' => ['sometimes', 'array', 'max:50'],
+            'limits.*' => ['nullable', 'integer', 'min:0', 'max:999999999999'],
+        ];
+    }
+
     protected function preparePlanInput(): void
     {
         $input = [];
@@ -87,20 +137,8 @@ trait ValidatesPlanInput
 
     private function normalizeMoneyForComparison(mixed $value): ?string
     {
-        $normalized = trim((string) $value);
-
-        if (str_starts_with($normalized, '+')) {
-            $normalized = substr($normalized, 1);
-        }
-
-        if (str_starts_with($normalized, '.')) {
-            $normalized = '0'.$normalized;
-        } elseif (str_starts_with($normalized, '-.')) {
-            $normalized = '-0'.substr($normalized, 1);
-        }
-
         try {
-            return bcadd($normalized, '0', 2);
+            return Money::normalize((string) $value);
         } catch (\ValueError) {
             return null;
         }

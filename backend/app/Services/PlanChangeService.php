@@ -48,16 +48,7 @@ class PlanChangeService
         $targetPlan = Plan::query()
             ->purchasable()
             ->whereKey((int) $targetPlanId)
-            ->with([
-                'prices' => fn ($query) => $query
-                    ->where('is_current', true)
-                    ->orderBy('id'),
-                'features' => fn ($query) => $query
-                    ->where('is_active', true)
-                    ->orderBy('sort_order')
-                    ->orderBy('name'),
-                'limits' => fn ($query) => $query->orderBy('key'),
-            ])
+            ->with(Plan::detailRelations(true))
             ->first();
 
         if ($targetPlan === null) {
@@ -223,11 +214,7 @@ class PlanChangeService
             $targetPlan = Plan::query()
                 ->purchasable()
                 ->whereKey((int) $input['plan_id'])
-                ->with([
-                    'prices' => fn ($query) => $query->where('is_current', true),
-                    'features' => fn ($query) => $query->where('is_active', true),
-                    'limits',
-                ])
+                ->with(Plan::detailRelations(true))
                 ->firstOrFail();
 
             $targetPrice = $targetPlan->prices->first(
@@ -335,7 +322,7 @@ class PlanChangeService
             $targetPlan = Plan::query()
                 ->purchasable()
                 ->whereKey((int) $input['plan_id'])
-                ->with(['prices' => fn ($query) => $query->where('is_current', true), 'features', 'limits'])
+                ->with(Plan::detailRelations(true))
                 ->firstOrFail();
             $targetPrice = $targetPlan->prices->first(
                 fn (PlanPrice $price): bool => $price->billing_cycle->value === $input['billing_cycle'],
