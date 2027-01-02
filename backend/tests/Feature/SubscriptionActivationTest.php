@@ -451,6 +451,8 @@ class SubscriptionActivationTest extends TestCase
         $planId = (int) $planData['plan']['id'];
         $priceId = (int) DB::table('plan_prices')->where('plan_id', $planId)->value('id');
         $house = $this->house('HOUSE-SUB-8', 'Status House');
+        $admin = $this->member();
+        $this->attachHouseAdmin($superAdmin, $house, $admin);
 
         $pending = $this->createSubscriptionDirect($house, $planId, $priceId, [
             'status' => SubscriptionStatus::Pending,
@@ -481,6 +483,11 @@ class SubscriptionActivationTest extends TestCase
             'event' => 'subscription.suspended',
             'auditable_id' => $pending->id,
         ]);
+        $suspendedNotification = $admin->notifications()->get()->first(
+            fn ($notification): bool => ($notification->data['type'] ?? null) === 'subscription.suspended',
+        );
+        $this->assertNotNull($suspendedNotification);
+        $this->assertSame($pending->id, (int) $suspendedNotification->data['subscription_id']);
 
         $reactivated = $service->transition($suspended, SubscriptionStatus::Active, $superAdmin);
         $this->assertSame(SubscriptionStatus::Active, $reactivated->status);

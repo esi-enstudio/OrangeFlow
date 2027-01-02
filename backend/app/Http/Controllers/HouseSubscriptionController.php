@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\SubscriptionStatus;
 use App\Http\Controllers\Concerns\FormatsSubscriptionPayloads;
 use App\Http\Controllers\Concerns\ResolvesActiveHouse;
 use App\Models\Subscription;
@@ -39,9 +38,7 @@ class HouseSubscriptionController extends Controller
     public function feature(Request $request, string $feature): JsonResponse
     {
         $subscription = $this->requestSubscription($request);
-        $status = $subscription->status instanceof SubscriptionStatus
-            ? $subscription->status
-            : SubscriptionStatus::from((string) $subscription->status);
+        $status = $subscription->statusEnum();
 
         return response()->json([
             'feature' => [

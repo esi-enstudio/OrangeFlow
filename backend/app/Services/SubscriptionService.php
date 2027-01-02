@@ -16,7 +16,6 @@ use App\Models\SubscriptionOrder;
 use App\Models\SubscriptionPlanChange;
 use App\Models\SubscriptionRenewal;
 use App\Models\User;
-use Closure;
 use Illuminate\Support\Facades\DB;
 
 class SubscriptionService
@@ -24,6 +23,7 @@ class SubscriptionService
     public function __construct(
         private readonly AuditLogService $auditLog,
         private readonly NotificationService $notifications,
+        private readonly HouseContextRunner $context,
     ) {}
 
     /**
@@ -45,7 +45,7 @@ class SubscriptionService
         }
 
         /** @var Subscription $subscription */
-        $subscription = $this->inHouseContext($house, function () use ($house, $order, $payment, $actor): Subscription {
+        $subscription = $this->context->run($house, function () use ($house, $order, $payment, $actor): Subscription {
             return DB::transaction(function () use ($house, $order, $payment, $actor): Subscription {
                 $lockedHouse = House::query()
                     ->whereKey($house->getKey())
@@ -117,21 +117,12 @@ class SubscriptionService
                 $billingCycle = $lockedOrder->billing_cycle instanceof BillingCycle
                     ? $lockedOrder->billing_cycle->value
                     : (string) $lockedOrder->billing_cycle;
-                $planSnapshot = is_array($lockedOrder->plan_snapshot)
-                    ? $lockedOrder->plan_snapshot
-                    : [];
-                $priceSnapshot = is_array($lockedOrder->pricing_snapshot)
-                    ? $lockedOrder->pricing_snapshot
-                    : [];
-
-                $priceSnapshot = array_merge($priceSnapshot, [
-                    'order_id' => $lockedOrder->getKey(),
-                    'order_number' => $lockedOrder->order_number,
-                    'currency' => $lockedOrder->currency,
-                    'paid_amount' => $lockedOrder->total_amount,
-                    'payment_id' => $payment?->getKey(),
-                    'transaction_id' => $payment?->transaction_id,
-                ]);
+                $planSnapshot = $this->snapshotArray($lockedOrder->plan_snapshot);
+                $priceSnapshot = $this->enrichPriceSnapshot(
+                    $this->snapshotArray($lockedOrder->pricing_snapshot),
+                    $lockedOrder,
+                    $payment,
+                );
 
                 $subscription = Subscription::create([
                     'house_id' => (string) $lockedHouse->getKey(),
@@ -207,7 +198,7 @@ class SubscriptionService
             throw PlanChangeException::invalidSubscriptionStatus('house_inactive');
         }
 
-        return $this->inHouseContext($house, function () use ($house, $order, $payment, $actor): Subscription {
+        return $this->context->run($house, function () use ($house, $order, $payment, $actor): Subscription {
             return DB::transaction(function () use ($house, $order, $payment, $actor): Subscription {
                 $lockedHouse = House::query()
                     ->whereKey($house->getKey())
@@ -272,20 +263,12 @@ class SubscriptionService
             ->lockForUpdate()
             ->firstOrFail();
 
-        $planSnapshot = is_array($change->new_plan_snapshot)
-            ? $change->new_plan_snapshot
-            : [];
-        $priceSnapshot = is_array($change->new_price_snapshot)
-            ? $change->new_price_snapshot
-            : [];
-        $priceSnapshot = array_merge($priceSnapshot, [
-            'order_id' => $lockedOrder->getKey(),
-            'order_number' => $lockedOrder->order_number,
-            'currency' => $lockedOrder->currency,
-            'paid_amount' => $lockedOrder->total_amount,
-            'payment_id' => $payment?->getKey(),
-            'transaction_id' => $payment?->transaction_id,
-        ]);
+        $planSnapshot = $this->snapshotArray($change->new_plan_snapshot);
+        $priceSnapshot = $this->enrichPriceSnapshot(
+            $this->snapshotArray($change->new_price_snapshot),
+            $lockedOrder,
+            $payment,
+        );
 
         $subscription->applyPlanChange(
             (int) $change->new_plan_id,
@@ -413,20 +396,12 @@ class SubscriptionService
             $activatedAt = now();
         }
 
-        $planSnapshot = is_array($lockedOrder->plan_snapshot)
-            ? $lockedOrder->plan_snapshot
-            : [];
-        $priceSnapshot = is_array($lockedOrder->pricing_snapshot)
-            ? $lockedOrder->pricing_snapshot
-            : [];
-        $priceSnapshot = array_merge($priceSnapshot, [
-            'order_id' => $lockedOrder->getKey(),
-            'order_number' => $lockedOrder->order_number,
-            'currency' => $lockedOrder->currency,
-            'paid_amount' => $lockedOrder->total_amount,
-            'payment_id' => $payment?->getKey(),
-            'transaction_id' => $payment?->transaction_id,
-        ]);
+        $planSnapshot = $this->snapshotArray($lockedOrder->plan_snapshot);
+        $priceSnapshot = $this->enrichPriceSnapshot(
+            $this->snapshotArray($lockedOrder->pricing_snapshot),
+            $lockedOrder,
+            $payment,
+        );
 
         $renewal = SubscriptionRenewal::create([
             'house_id' => (string) $lockedHouse->getKey(),
@@ -528,7 +503,7 @@ class SubscriptionService
                 return 0;
             }
 
-            return (int) $this->inHouseContext(
+            return (int) $this->context->run(
                 $house,
                 fn (): int => DB::transaction(
                     fn (): int => $this->expireForHouse($house),
@@ -556,7 +531,7 @@ class SubscriptionService
                 continue;
             }
 
-            $expired += (int) $this->inHouseContext(
+            $expired += (int) $this->context->run(
                 $overdueHouse,
                 fn (): int => DB::transaction(
                     fn (): int => $this->expireForHouse($overdueHouse),
@@ -578,7 +553,7 @@ class SubscriptionService
         }
 
         /** @var Subscription|null $subscription */
-        $subscription = $this->inHouseContext($house, function () use ($house): ?Subscription {
+        $subscription = $this->context->run($house, function () use ($house): ?Subscription {
             DB::transaction(fn (): int => $this->expireForHouse($house));
 
             $active = Subscription::query()
@@ -630,7 +605,7 @@ class SubscriptionService
         };
 
         /** @var Subscription $updated */
-        $updated = $this->inHouseContext($house, function () use ($subscription, $target, $actor, $event): Subscription {
+        $updated = $this->context->run($house, function () use ($subscription, $target, $actor, $event): Subscription {
             return DB::transaction(function () use ($subscription, $target, $actor, $event): Subscription {
                 $locked = Subscription::query()
                     ->whereKey($subscription->getKey())
@@ -725,49 +700,43 @@ class SubscriptionService
                 $planName = is_array($subscription->plan_snapshot)
                     ? ($subscription->plan_snapshot['name'] ?? 'plan')
                     : 'plan';
-                $members = $house->members()
-                    ->where('users.is_active', true)
-                    ->get();
-
-                foreach ($members as $member) {
-                    $this->notifications->sendOnce(
-                        $member,
-                        'subscription.expired',
-                        'Subscription expired',
-                        "Your subscription '{$planName}' has expired.",
-                        [
-                            'entity_type' => 'subscription',
-                            'entity_id' => $subscription->getKey(),
-                            'subscription_id' => $subscription->getKey(),
-                            'end_date' => $endDate,
-                            'action_url' => rtrim((string) config('app.url'), '/').'/billing/renewal',
-                        ],
-                        'subscription.expired:'.$subscription->getKey().':'.$endDate,
-                        $house,
-                    );
-                }
+                $this->notifications->notifyHouseMembers(
+                    $house,
+                    'subscription.expired',
+                    'Subscription expired',
+                    "Your subscription '{$planName}' has expired.",
+                    [
+                        'entity_type' => 'subscription',
+                        'entity_id' => $subscription->getKey(),
+                        'subscription_id' => $subscription->getKey(),
+                        'end_date' => $endDate,
+                        'action_url' => rtrim((string) config('app.url'), '/').'/billing/renewal',
+                    ],
+                    'subscription.expired:'.$subscription->getKey().':'.$endDate,
+                );
             }
+        }
 
-            if ($target === SubscriptionStatus::Suspended) {
-                $house = House::query()->find($subscription->house_id);
-                if ($house !== null) {
-                    $suspendedPlanName = is_array($subscription->plan_snapshot)
-                        ? ($subscription->plan_snapshot['name'] ?? 'plan')
-                        : 'plan';
-                    $this->notifications->notifyHouseMembers(
-                        $house,
-                        'subscription.suspended',
-                        'Subscription suspended',
-                        "Your subscription '{$suspendedPlanName}' has been suspended.",
-                        [
-                            'entity_type' => 'subscription',
-                            'entity_id' => $subscription->getKey(),
-                            'subscription_id' => $subscription->getKey(),
-                            'action_url' => rtrim((string) config('app.url'), '/').'/billing/subscription',
-                        ],
-                        'subscription.suspended:'.$subscription->getKey(),
-                    );
-                }
+        if ($target === SubscriptionStatus::Suspended) {
+            $house = House::query()->find($subscription->house_id);
+
+            if ($house !== null && $house->isActive()) {
+                $planName = is_array($subscription->plan_snapshot)
+                    ? ($subscription->plan_snapshot['name'] ?? 'plan')
+                    : 'plan';
+                $this->notifications->notifyHouseMembers(
+                    $house,
+                    'subscription.suspended',
+                    'Subscription suspended',
+                    "Your subscription '{$planName}' has been suspended.",
+                    [
+                        'entity_type' => 'subscription',
+                        'entity_id' => $subscription->getKey(),
+                        'subscription_id' => $subscription->getKey(),
+                        'action_url' => rtrim((string) config('app.url'), '/').'/billing/subscription',
+                    ],
+                    'subscription.suspended:'.$subscription->getKey(),
+                );
             }
         }
 
@@ -788,45 +757,29 @@ class SubscriptionService
     }
 
     /**
-     * @template T
-     *
-     * @param  Closure(): T  $callback
-     * @return T
+     * @return array<string, mixed>
      */
-    private function inHouseContext(House $house, Closure $callback): mixed
+    private function snapshotArray(mixed $snapshot): array
     {
-        $previousHouse = tenancy()->initialized ? tenant() : null;
-        $previousTeamId = getPermissionsTeamId();
+        return is_array($snapshot) ? $snapshot : [];
+    }
 
-        if (
-            $previousHouse instanceof House
-            && (string) $previousHouse->getTenantKey() === (string) $house->getKey()
-        ) {
-            setPermissionsTeamId($house->getKey());
-
-            try {
-                return $callback();
-            } finally {
-                setPermissionsTeamId($previousTeamId);
-            }
-        }
-
-        if ($previousHouse !== null) {
-            tenancy()->end();
-        }
-
-        tenancy()->initialize($house);
-        setPermissionsTeamId($house->getKey());
-
-        try {
-            return $callback();
-        } finally {
-            setPermissionsTeamId($previousTeamId);
-            tenancy()->end();
-
-            if ($previousHouse instanceof House) {
-                tenancy()->initialize($previousHouse);
-            }
-        }
+    /**
+     * @param  array<string, mixed>  $base
+     * @return array<string, mixed>
+     */
+    private function enrichPriceSnapshot(
+        array $base,
+        SubscriptionOrder $order,
+        ?PaymentSubmission $payment,
+    ): array {
+        return array_merge($base, [
+            'order_id' => $order->getKey(),
+            'order_number' => $order->order_number,
+            'currency' => $order->currency,
+            'paid_amount' => $order->total_amount,
+            'payment_id' => $payment?->getKey(),
+            'transaction_id' => $payment?->transaction_id,
+        ]);
     }
 }

@@ -218,6 +218,71 @@ class NotificationAutomationTest extends TestCase
         );
     }
 
+    public function test_house_billing_event_notifies_each_active_member_but_not_inactive_members(): void
+    {
+        Notification::fake();
+
+        $house = House::create(['code' => 'HOUSE-NOTIFY-3', 'name' => 'Multi Member House']);
+        $role = Role::query()->create([
+            'name' => 'Billing Member',
+            'guard_name' => 'web',
+            'house_id' => $house->getKey(),
+        ]);
+
+        $members = User::factory()->count(2)->create([
+            'legacy_role' => 'member',
+            'is_active' => true,
+        ]);
+        $inactiveMember = User::factory()->create([
+            'legacy_role' => 'member',
+            'is_active' => false,
+        ]);
+
+        setPermissionsTeamId($house->getKey());
+        $members->each(fn (User $member) => $member->assignRole($role));
+        $inactiveMember->assignRole($role);
+        setPermissionsTeamId(null);
+
+        $service = app(NotificationService::class);
+        $data = ['entity_type' => 'payment', 'entity_id' => 77];
+
+        $service->notifyHouseMembers(
+            $house,
+            'payment.approved',
+            'Payment approved',
+            'Your payment has been approved.',
+            $data,
+            'payment.approved:77',
+        );
+        $service->notifyHouseMembers(
+            $house,
+            'payment.approved',
+            'Payment approved',
+            'Your payment has been approved.',
+            $data,
+            'payment.approved:77',
+        );
+
+        foreach ($members as $member) {
+            $this->assertSame(
+                2,
+                NotificationDelivery::query()
+                    ->where('notification_type', 'payment.approved')
+                    ->where('user_id', $member->getKey())
+                    ->count(),
+            );
+        }
+
+        $this->assertSame(
+            0,
+            NotificationDelivery::query()->where('user_id', $inactiveMember->getKey())->count(),
+        );
+        $this->assertSame(
+            4,
+            NotificationDelivery::query()->where('notification_type', 'payment.approved')->count(),
+        );
+    }
+
     public function test_notification_routes_require_authentication(): void
     {
         $this->getJson('/api/house/notifications')->assertUnauthorized();

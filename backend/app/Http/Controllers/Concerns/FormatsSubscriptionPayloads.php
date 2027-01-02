@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Concerns;
 
-use App\Enums\SubscriptionStatus;
 use App\Models\Subscription;
 
 trait FormatsSubscriptionPayloads
@@ -12,9 +11,7 @@ trait FormatsSubscriptionPayloads
      */
     protected function subscriptionPayload(Subscription $subscription): array
     {
-        $status = $subscription->status instanceof SubscriptionStatus
-            ? $subscription->status
-            : SubscriptionStatus::from((string) $subscription->status);
+        $status = $subscription->statusEnum();
         $planSnapshot = is_array($subscription->plan_snapshot) ? $subscription->plan_snapshot : [];
         $priceSnapshot = is_array($subscription->price_snapshot) ? $subscription->price_snapshot : [];
         $accessible = $subscription->hasAccess();
@@ -57,15 +54,7 @@ trait FormatsSubscriptionPayloads
      */
     protected function normalizedSubscriptionFeatures(Subscription $subscription): array
     {
-        return array_values(array_map(
-            static fn (array $feature): array => [
-                'id' => $feature['id'] ?? null,
-                'name' => $feature['name'] ?? null,
-                'slug' => $feature['slug'] ?? null,
-                'description' => $feature['description'] ?? null,
-            ],
-            $subscription->features(),
-        ));
+        return $subscription->features();
     }
 
     private function dateString(mixed $date): ?string

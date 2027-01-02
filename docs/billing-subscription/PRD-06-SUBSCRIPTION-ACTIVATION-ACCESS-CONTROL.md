@@ -1,6 +1,6 @@
 # PRD 06 — Subscription Activation & Access Control
 
-Status: Implemented (backend activation/expiry services, middleware, House APIs, House dashboard UI, tests).
+Status: Implemented and reviewed (backend activation/expiry services, middleware, House APIs, House dashboard UI, feature + Playwright tests).
 
 Related: [Master PRD](PRD-00-MASTER.md) · [PRD 05 — Payment Verification](PRD-05-PAYMENT-VERIFICATION.md) · [PRD 03 — Subscription Order Management](PRD-03-SUBSCRIPTION-ORDER-MANAGEMENT.md)
 
@@ -291,7 +291,7 @@ Notes:
 - Auth guard redirects guests to `/login`, Super Admin to `/admin/plans`, and verifies active House session via existing `WorkspaceLayout`/`getSessionUser` pattern.
 - Header: "Subscription" title and description, "View plans" action.
 - Summary card: plan name from snapshot, status badge (`Active`/`Trialing` green, `Pending`/`Suspended` orange, `Expired`/`Cancelled` violet), status, start date, expiry date, remaining days (0 when inactive), billing cycle, activated at, price paid, plan code.
-- Inactive/expired alert explains that paid features are blocked and offers "Renew plan".
+- Inactive/expired alert explains that paid features are blocked; header actions offer "Renew subscription" and "Change plan".
 - Available features card lists accessible feature names/slugs; inactive subscription shows the empty/locked explanation.
 - Plan limits card lists snapshot limits (`max_employees`, etc.).
 - Empty state when no subscription exists: "No subscription yet" with "Choose a plan" action to `/billing/plans`.
@@ -317,6 +317,18 @@ New feature suite: `backend/tests/Feature/SubscriptionActivationTest.php` (7 tes
 7. Plan archive guard: deactivated plan with active subscription rejects archive (`422` validation error `plan`, plan not deleted); after expiry, archive succeeds (`204`, soft-deleted).
 
 Existing Phase 01–05 suites continue to pass; full backend suite passes.
+
+Playwright coverage: `frontend/e2e/subscription-activation.spec.ts` — House Admin sees "No subscription yet" and `403 subscription_inactive` before approval; after a manual payment is submitted the House is still inactive; after Super Admin approval the House dashboard shows Active status, plan name, start/expiry dates, remaining days, available feature, and plan limits; `/api/house/features/{slug}` is allowed for the plan feature and `403 feature_unavailable` for a feature outside the plan; billing pages stay reachable. Requires a House Admin with `subscriptions.view`.
+
+### Review fixes (PRD-06 review)
+
+- Fixed unreachable `subscription.suspended` notification code in `SubscriptionService::applyTransition()` (it was nested inside the `expired` branch). Suspended subscriptions now notify active House members once, matching the expired branch.
+- Replaced duplicated private `inHouseContext()` implementations in `SubscriptionService` and `PaymentVerificationService` with the shared `HouseContextRunner::run()`.
+- Extracted repeated price snapshot enrichment and snapshot array normalization in `SubscriptionService` into small helpers.
+- `EnsureFeatureAccess` now extends `EnsureActiveSubscription` and reuses its active-subscription check instead of duplicating active House/tenant resolution.
+- Removed duplicate status enum resolution in `HouseSubscriptionController` / `FormatsSubscriptionPayloads` (uses `Subscription::statusEnum()`), and removed the redundant feature field remapping.
+- Fixed `NotificationService::notifyHouseMembers()` dedupe keys to be per recipient (`:user:{id}`), so every active member gets one delivery for House billing events; added a multi-member regression test in `NotificationAutomationTest`.
+- Added a suspended-notification assertion in `SubscriptionActivationTest`.
 
 ## 14. Future-phase hooks
 

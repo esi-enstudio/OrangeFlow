@@ -25,13 +25,18 @@ class NotificationService
             ->get();
 
         foreach ($members as $member) {
+            // Deduplicate per recipient so every active member gets one delivery.
+            $memberDedupeKey = $dedupeKey !== null
+                ? $dedupeKey.':user:'.$member->getKey()
+                : null;
+
             if ($this->sendOnce(
                 $member,
                 $notificationType,
                 $title,
                 $message,
                 $data,
-                $dedupeKey,
+                $memberDedupeKey,
                 $house,
             )) {
                 $sent++;

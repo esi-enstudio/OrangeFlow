@@ -11,7 +11,6 @@ use App\Models\Scopes\HouseScope;
 use App\Models\SubscriptionOrder;
 use App\Models\SubscriptionPlanChange;
 use App\Models\User;
-use Closure;
 use Illuminate\Support\Facades\DB;
 
 class PaymentVerificationService
@@ -20,6 +19,7 @@ class PaymentVerificationService
         private readonly AuditLogService $auditLog,
         private readonly NotificationService $notifications,
         private readonly PaymentApprovalService $approvals,
+        private readonly HouseContextRunner $context,
     ) {}
 
     public function approve(int $paymentId, User $actor): PaymentSubmission
@@ -27,7 +27,7 @@ class PaymentVerificationService
         $house = $this->resolveHouse($paymentId);
 
         /** @var array{payment: PaymentSubmission, order_number: string} $result */
-        $result = $this->inHouseContext($house, function () use ($paymentId, $actor): array {
+        $result = $this->context->run($house, function () use ($paymentId, $actor): array {
             $payment = PaymentSubmission::query()
                 ->whereKey($paymentId)
                 ->firstOrFail();
@@ -45,7 +45,7 @@ class PaymentVerificationService
         $house = $this->resolveHouse($paymentId);
 
         /** @var PaymentSubmission $payment */
-        $payment = $this->inHouseContext($house, function () use ($house, $paymentId, $reason, $actor): PaymentSubmission {
+        $payment = $this->context->run($house, function () use ($house, $paymentId, $reason, $actor): PaymentSubmission {
             return DB::transaction(function () use ($house, $paymentId, $reason, $actor): PaymentSubmission {
                 $payment = $this->lockPayment($paymentId);
                 $status = $this->status($payment);
@@ -152,48 +152,5 @@ class PaymentVerificationService
         return $payment->status instanceof PaymentStatus
             ? $payment->status
             : PaymentStatus::from((string) $payment->status);
-    }
-
-    /**
-     * @template T
-     *
-     * @param  Closure(): T  $callback
-     * @return T
-     */
-    private function inHouseContext(House $house, Closure $callback): mixed
-    {
-        $previousHouse = tenancy()->initialized ? tenant() : null;
-        $previousTeamId = getPermissionsTeamId();
-
-        if (
-            $previousHouse instanceof House
-            && (string) $previousHouse->getTenantKey() === (string) $house->getKey()
-        ) {
-            setPermissionsTeamId($house->getKey());
-
-            try {
-                return $callback();
-            } finally {
-                setPermissionsTeamId($previousTeamId);
-            }
-        }
-
-        if ($previousHouse !== null) {
-            tenancy()->end();
-        }
-
-        tenancy()->initialize($house);
-        setPermissionsTeamId($house->getKey());
-
-        try {
-            return $callback();
-        } finally {
-            setPermissionsTeamId($previousTeamId);
-            tenancy()->end();
-
-            if ($previousHouse instanceof House) {
-                tenancy()->initialize($previousHouse);
-            }
-        }
     }
 }
