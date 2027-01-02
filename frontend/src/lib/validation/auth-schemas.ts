@@ -31,7 +31,14 @@ export const resetRequestSchema = z.object({
 
 export const resetPasswordSchema = z
   .object({
-    password: z.string().min(12, "Password must be at least 12 characters long."),
+    email: emailSchema,
+    password: z
+      .string()
+      .min(12, "Password must be at least 12 characters long.")
+      .refine(
+        (value) => /\p{L}/u.test(value) && /\d/.test(value),
+        "Password must include letters and numbers.",
+      ),
     password_confirmation: z.string(),
   })
   .superRefine(({ password, password_confirmation }, context) => {

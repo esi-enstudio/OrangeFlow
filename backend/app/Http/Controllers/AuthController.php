@@ -6,15 +6,20 @@ use App\Exceptions\AccountDeactivatedException;
 use App\Exceptions\LoginOtpAccountBlockedException;
 use App\Exceptions\LoginOtpDeliveryException;
 use App\Http\Requests\LoginRequest;
+use App\Http\Requests\RequestPasswordResetRequest;
 use App\Http\Requests\ResendLoginOtpRequest;
+use App\Http\Requests\ResetPasswordRequest;
 use App\Http\Requests\UpdateLoginOtpSettingRequest;
 use App\Http\Requests\VerifyLoginOtpRequest;
 use App\Models\User;
 use App\Services\LoginOtpService;
+use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
@@ -111,6 +116,39 @@ class AuthController extends Controller
         }
 
         return response()->json(['message' => 'A new sign-in code was sent.']);
+    }
+
+    public function sendPasswordResetLink(RequestPasswordResetRequest $request): JsonResponse
+    {
+        Password::sendResetLink($request->validated());
+
+        return response()->json([
+            'message' => 'If an account exists for that email, a password reset link will be sent.',
+        ]);
+    }
+
+    public function resetPassword(ResetPasswordRequest $request, LoginOtpService $otp): JsonResponse
+    {
+        $status = Password::reset(
+            $request->validated(),
+            function (User $user, string $password) use ($otp): void {
+                $otp->invalidateForUser($user);
+                $user->forceFill([
+                    'password' => $password,
+                    'remember_token' => Str::random(60),
+                ])->save();
+
+                event(new PasswordReset($user));
+            },
+        );
+
+        if ($status !== Password::PASSWORD_RESET) {
+            throw ValidationException::withMessages([
+                'email' => ['This password reset link is invalid or expired.'],
+            ]);
+        }
+
+        return response()->json(['message' => 'Password updated.']);
     }
 
     public function updateLoginOtpSetting(

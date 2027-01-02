@@ -239,6 +239,35 @@ export async function resendLoginOtp(challengeId: string): Promise<void> {
   });
 }
 
+export async function requestPasswordReset(email: string): Promise<void> {
+  const token = await csrfToken();
+  await request(endpoint("forgot-password"), {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-XSRF-TOKEN": token,
+    },
+    body: JSON.stringify({ email }),
+  });
+}
+
+export async function resetPassword(values: {
+  email: string;
+  token: string;
+  password: string;
+  password_confirmation: string;
+}): Promise<void> {
+  const token = await csrfToken();
+  await request(endpoint("reset-password"), {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-XSRF-TOKEN": token,
+    },
+    body: JSON.stringify(values),
+  });
+}
+
 export async function updateLoginOtpSetting(enabled: boolean): Promise<boolean> {
   const token = await csrfToken();
   const body = await request(endpoint("login-otp-setting"), {

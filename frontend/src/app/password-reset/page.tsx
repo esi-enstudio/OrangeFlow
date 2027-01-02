@@ -28,12 +28,24 @@ import {
   LockIcon,
   MailIcon,
 } from "@/components/icons";
+import {
+  AuthError,
+  requestPasswordReset,
+  resetPassword,
+} from "@/lib/auth";
 
 const resetCardClass = "w-full max-w-[400px] p-8";
+
+function getErrorMessage(error: unknown, fallback: string): string {
+  return error instanceof AuthError && error.message.trim() !== ""
+    ? error.message
+    : fallback;
+}
 
 function ResetContent() {
   const searchParams = useSearchParams();
   const token = searchParams.get("token");
+  const email = searchParams.get("email")?.trim() ?? "";
 
   const requestForm = useForm<ResetRequestFormValues>({
     resolver: zodResolver(resetRequestSchema),
@@ -41,20 +53,46 @@ function ResetContent() {
   });
   const passwordForm = useForm<ResetPasswordFormValues>({
     resolver: zodResolver(resetPasswordSchema),
-    defaultValues: { password: "", password_confirmation: "" },
+    defaultValues: { email, password: "", password_confirmation: "" },
   });
   const [showPassword, setShowPassword] = useState(false);
   const [sent, setSent] = useState(false);
   const [done, setDone] = useState(false);
 
-  const handleRequestReset = requestForm.handleSubmit(async () => {
-    await new Promise<void>((resolve) => window.setTimeout(resolve, 600));
-    setSent(true);
+  const handleRequestReset = requestForm.handleSubmit(async ({ email }) => {
+    requestForm.clearErrors("root.server");
+
+    try {
+      await requestPasswordReset(email);
+      setSent(true);
+    } catch (error) {
+      requestForm.setError("root.server", {
+        type: "server",
+        message: getErrorMessage(error, "Unable to send a reset link right now."),
+      });
+    }
   });
 
-  const handleSavePassword = passwordForm.handleSubmit(async () => {
-    await new Promise<void>((resolve) => window.setTimeout(resolve, 600));
-    setDone(true);
+  const handleSavePassword = passwordForm.handleSubmit(async (values) => {
+    passwordForm.clearErrors("root.server");
+
+    if (!token) {
+      passwordForm.setError("root.server", {
+        type: "server",
+        message: "This password reset link is invalid or expired.",
+      });
+      return;
+    }
+
+    try {
+      await resetPassword({ ...values, token });
+      setDone(true);
+    } catch (error) {
+      passwordForm.setError("root.server", {
+        type: "server",
+        message: getErrorMessage(error, "Unable to update your password right now."),
+      });
+    }
   });
 
   // Step 3: password updated
@@ -95,6 +133,32 @@ function ResetContent() {
         </p>
 
         <form onSubmit={handleSavePassword} noValidate className="mt-6 space-y-4">
+          <div>
+            <Label htmlFor="reset-password-email">
+              Email address
+            </Label>
+            <div className="relative">
+              <MailIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400 dark:text-zinc-500" />
+              <Input
+                id="reset-password-email"
+                type="email"
+                autoComplete="email"
+                placeholder="you@company.com"
+                invalid={Boolean(passwordForm.formState.errors.email)}
+                aria-describedby={
+                  passwordForm.formState.errors.email ? "reset-password-email-error" : undefined
+                }
+                className="pl-9"
+                {...passwordForm.register("email")}
+              />
+            </div>
+            {passwordForm.formState.errors.email && (
+              <p id="reset-password-email-error" role="alert" className="mt-1.5 text-[0.8462rem] text-red-600 dark:text-red-400">
+                {passwordForm.formState.errors.email.message}
+              </p>
+            )}
+          </div>
+
           <div>
             <Label htmlFor="new-password">
               New password
@@ -163,6 +227,12 @@ function ResetContent() {
             )}
           </div>
 
+          {passwordForm.formState.errors.root?.server && (
+            <p role="alert" className="text-[0.9231rem] text-red-600 dark:text-red-400">
+              {passwordForm.formState.errors.root.server.message}
+            </p>
+          )}
+
           <Button
             type="submit"
             disabled={passwordForm.formState.isSubmitting}
@@ -197,11 +267,8 @@ function ResetContent() {
         </h1>
         <p className="mt-2 text-[1rem] leading-relaxed text-zinc-500 dark:text-zinc-400">
           If an account exists for{" "}
-          <span className="font-medium text-zinc-800 dark:text-zinc-200">{requestForm.getValues("email").trim()}</span>, we sent a
+          <span className="font-medium text-zinc-800 dark:text-zinc-200">{requestForm.getValues("email").trim()}</span>, we will send a
           link to reset your password.
-        </p>
-        <p className="mt-4 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-[0.9231rem] text-zinc-500 dark:border-zinc-800 dark:bg-zinc-800/60 dark:text-zinc-400">
-          Design preview only. No email was sent.
         </p>
         <Link
           href="/login"
@@ -261,6 +328,12 @@ function ResetContent() {
             </p>
           )}
         </div>
+
+        {requestForm.formState.errors.root?.server && (
+          <p role="alert" className="text-[0.9231rem] text-red-600 dark:text-red-400">
+            {requestForm.formState.errors.root.server.message}
+          </p>
+        )}
 
         <Button
           type="submit"

@@ -7,11 +7,13 @@ use App\Models\NotificationDelivery;
 use App\Models\User;
 use App\Notifications\AutomatedBillingNotification;
 use App\Services\EmailLoginOtpDelivery;
+use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Notifications\Events\NotificationFailed;
 use Illuminate\Notifications\Events\NotificationSent;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
+use LogicException;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -29,6 +31,21 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Gate::before(fn (User $user): ?bool => $user->isSuperAdmin() ? true : null);
+
+        ResetPassword::createUrlUsing(function (User $user, string $token): string {
+            $frontendUrl = rtrim((string) config('app.frontend_url'), '/');
+
+            if ($frontendUrl === '') {
+                throw new LogicException('FRONTEND_URL must be configured to send password reset links.');
+            }
+
+            $query = http_build_query([
+                'token' => $token,
+                'email' => $user->getEmailForPasswordReset(),
+            ], '', '&', PHP_QUERY_RFC3986);
+
+            return $frontendUrl.'/password-reset?'.$query;
+        });
 
         Event::listen(NotificationSent::class, function (NotificationSent $event): void {
             if (! $event->notification instanceof AutomatedBillingNotification) {

@@ -202,6 +202,10 @@ Route::prefix('auth')->group(function () {
     Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:3,1,login');
     Route::post('/login/verify', [AuthController::class, 'verify'])->middleware('throttle:10,1,login-otp-verify');
     Route::post('/login/resend', [AuthController::class, 'resend'])->middleware('throttle:3,1,login-otp-resend');
+    Route::post('/forgot-password', [AuthController::class, 'sendPasswordResetLink'])
+        ->middleware('throttle:5,1,password-reset-request');
+    Route::post('/reset-password', [AuthController::class, 'resetPassword'])
+        ->middleware('throttle:10,1,password-reset-submit');
 
     Route::middleware(['auth:sanctum', EnsureUserIsActive::class, EnsureOtpAccountNotBlocked::class, 'throttle:10,1,login-otp-setting'])->patch(
         '/login-otp-setting',

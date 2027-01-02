@@ -39,6 +39,7 @@ Required production values:
 | `APP_ENV` | `production` | Never `local` or `testing`. |
 | `APP_DEBUG` | `false` | Stack traces must not be exposed. |
 | `APP_URL` | `https://api.example.com` | Public API origin used in links and validation. |
+| `FRONTEND_URL` | `https://app.example.com` | Frontend origin used in password reset links. |
 | `APP_KEY` | random, stored in secret store | Rotate with care; encrypts sessions. |
 | `SESSION_ENCRYPT` | `true` | Keep enabled. |
 | `SESSION_HTTP_ONLY` | `true` | Keep enabled. |
@@ -93,6 +94,7 @@ php artisan queue:work redis --sleep=3 --tries=3 --timeout=60
 - Use one or more worker containers as load grows. `restart: unless-stopped` keeps the worker running.
 - After every deployment, restart workers so they load new code: `docker compose exec app php artisan queue:restart`.
 - Inspect failed jobs: `docker compose exec app php artisan queue:failed`; retry with `queue:retry all` after fixing the cause.
+- Password reset emails are queued on Redis with encrypted payloads; the worker must be running to deliver them.
 - Notification deliveries are deduplicated in `notification_deliveries` and retryable; check `status = failed` rows.
 - Logs: `docker compose logs -f queue`.
 
