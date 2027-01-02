@@ -576,6 +576,91 @@ class PlanCheckoutTest extends TestCase
         ]);
     }
 
+    public function test_updating_coupon_to_percentage_rejects_an_existing_value_above_100(): void
+    {
+        $superAdmin = $this->superAdmin();
+
+        $coupon = $this->actingAs($superAdmin)
+            ->postJson('/api/admin/coupons', [
+                'code' => 'HIGHFIX',
+                'discount_type' => 'fixed',
+                'discount_value' => '150',
+            ])
+            ->assertCreated()
+            ->json('coupon');
+
+        $this->actingAs($superAdmin)
+            ->patchJson("/api/admin/coupons/{$coupon['id']}", [
+                'discount_type' => 'percentage',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['discount_value']);
+
+        $this->assertDatabaseHas('coupons', [
+            'id' => $coupon['id'],
+            'discount_type' => 'fixed',
+            'discount_value' => '150.00',
+        ]);
+    }
+
+    public function test_confirm_revalidates_a_coupon_changed_after_preview(): void
+    {
+        $superAdmin = $this->superAdmin();
+        $house = $this->house('HOUSE-CHK-7', 'Revalidation House');
+        $admin = $this->member();
+        $this->attachHouseAdmin($superAdmin, $house, $admin);
+        $plan = $this->createCheckoutPlan($superAdmin);
+
+        $coupon = $this->actingAs($superAdmin)
+            ->postJson('/api/admin/coupons', [
+                'code' => 'CHANGED',
+                'discount_type' => 'fixed',
+                'discount_value' => '100',
+            ])
+            ->assertCreated()
+            ->json('coupon');
+
+        $this->actingAs($admin)
+            ->withSession(['active_house_id' => $house->getKey()])
+            ->postJson('/api/house/checkout/preview', [
+                'plan_id' => $plan['id'],
+                'billing_cycle' => 'monthly',
+                'coupon_code' => 'CHANGED',
+            ])
+            ->assertOk()
+            ->assertJsonPath('checkout.coupon.code', 'CHANGED')
+            ->assertJsonPath('checkout.total', '800.00');
+
+        $this->actingAs($superAdmin)
+            ->patchJson("/api/admin/coupons/{$coupon['id']}", ['is_active' => false])
+            ->assertOk()
+            ->assertJsonPath('coupon.is_active', false);
+
+        $this->actingAs($admin)
+            ->withSession(['active_house_id' => $house->getKey()])
+            ->postJson('/api/house/checkout/confirm', [
+                'plan_id' => $plan['id'],
+                'billing_cycle' => 'monthly',
+                'coupon_code' => 'CHANGED',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['coupon_code']);
+
+        $this->assertDatabaseCount('subscription_orders', 0);
+
+        $this->actingAs($admin)
+            ->withSession(['active_house_id' => $house->getKey()])
+            ->postJson('/api/house/checkout/confirm', [
+                'plan_id' => $plan['id'],
+                'billing_cycle' => 'monthly',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('order.coupon_code', null)
+            ->assertJsonPath('order.total', '900.00');
+
+        $this->assertDatabaseCount('subscription_orders', 1);
+    }
+
     private function createCheckoutPlan(User $superAdmin): array
     {
         $featureId = $this->actingAs($superAdmin)

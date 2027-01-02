@@ -343,9 +343,9 @@ async function mutate(url: string, input: unknown): Promise<unknown> {
   });
 }
 
-export async function getHousePlans(): Promise<HousePlan[]> {
+async function fetchPlans(url: string): Promise<HousePlan[]> {
   const body = requireRecord(
-    await request(`${apiBaseUrl()}/api/house/plans`),
+    await request(url),
     "The billing service returned an invalid plan list.",
   );
 
@@ -356,17 +356,12 @@ export async function getHousePlans(): Promise<HousePlan[]> {
   return body.plans.map(parseHousePlan);
 }
 
-export async function getPublicPlans(): Promise<HousePlan[]> {
-  const body = requireRecord(
-    await request(`${apiBaseUrl()}/api/plans`),
-    "The billing service returned an invalid plan list.",
-  );
+export function getHousePlans(): Promise<HousePlan[]> {
+  return fetchPlans(`${apiBaseUrl()}/api/house/plans`);
+}
 
-  if (!Array.isArray(body.plans)) {
-    throw new Error("The billing service returned an invalid plan list.");
-  }
-
-  return body.plans.map(parseHousePlan);
+export function getPublicPlans(): Promise<HousePlan[]> {
+  return fetchPlans(`${apiBaseUrl()}/api/plans`);
 }
 
 export async function previewCheckout(input: CheckoutInput): Promise<CheckoutPreview> {
@@ -444,6 +439,10 @@ export function formatLimitLabel(key: string): string {
   const label = key.replaceAll("_", " ").replace(/^\w/, (letter) => letter.toUpperCase());
 
   return key === "storage_limit_mb" ? "Storage limit (MB)" : label;
+}
+
+export function hasDiscountAmount(amount: string): boolean {
+  return Number(amount) > 0;
 }
 
 export function formatMoney(amount: string, currency = "BDT"): string {

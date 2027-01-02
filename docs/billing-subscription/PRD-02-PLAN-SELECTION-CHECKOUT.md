@@ -465,7 +465,7 @@ All audit rows are written inside the same DB transaction as the mutation via `A
   - calls `POST /api/house/checkout/confirm` with plan, cycle, and currently applied coupon code only;
   - `201` switches to a confirmation card showing the unique Order Number, pending status, plan/cycle, and order summary;
   - `409` displays the backend duplicate-pending message;
-  - `422` displays the field error and refreshes preview;
+  - `422` displays the field error, clears the stale preview/coupon, and refreshes preview;
   - `401` redirects to login.
 - Accessibility/UI: uses project 13px base scale, orange-600 accent, zinc neutrals, white cards with 1px zinc-200 borders, rounded-xl corners, labels, `aria-invalid`, error `role="alert"`, accessible table headers/caption, keyboard-focus outlines.
 
@@ -501,7 +501,7 @@ All audit rows are written inside the same DB transaction as the mutation via `A
 
 ## 13. Test coverage (implemented)
 
-`backend/tests/Feature/PlanCheckoutTest.php` (7 tests, 209 assertions):
+`backend/tests/Feature/PlanCheckoutTest.php` (9 tests, 234 assertions):
 
 - House Admin checkout preview:
   - ignores client-supplied `plan_price`/`total`;
@@ -516,7 +516,8 @@ All audit rows are written inside the same DB transaction as the mutation via `A
   - unique order number matches `^SO-\d{8}-[A-Z0-9]{8}$`;
   - order row stores house, actor, coupon, totals;
   - audit row `subscription_order.created`;
-  - plan rename/repricing/limit change after order leaves order snapshots and total unchanged and retires old price version.
+  - plan rename/repricing/limit change after order leaves order snapshots and total unchanged and retires old price version;
+  - coupon changed/deactivated after preview is rejected on confirm and creates no order.
 - Duplicate pending prevention:
   - second confirm for same House returns `409` with message;
   - another House can checkout and receives a different order number; two pending orders total.
@@ -531,7 +532,10 @@ All audit rows are written inside the same DB transaction as the mutation via `A
   - guest `401`, member `403`, Super Admin create/list/update;
   - code normalization, duplicate code, percentage > 100, invalid date range, negative discount, invalid code regex rejected;
   - update partial fields, deactivate, list, duplicate code on update rejected;
+  - switching a fixed coupon with value over 100 to `percentage` is rejected without changing the stored coupon;
   - audit rows for `coupon.created` and `coupon.updated`.
+
+Frontend/browser coverage: `frontend/e2e/billing-checkout.spec.ts` covers the House Admin pricing cycle selector, comparison table, plan selection, checkout preview totals, invalid/valid/removed coupon behavior, confirm `422` preview refresh, order confirmation, duplicate pending `409`, and invalid checkout links. It requires temporary House Admin credentials (`E2E_HOUSE_ADMIN_EMAIL`, `E2E_HOUSE_ADMIN_PASSWORD`) and Super Admin API credentials (`E2E_SUPER_ADMIN_EMAIL`, `E2E_SUPER_ADMIN_PASSWORD`) to create isolated plans/coupon fixtures.
 
 Existing PRD-01 tests (`PlanManagementTest`, `PlanPricingApiTest`) continue to pass unchanged.
 

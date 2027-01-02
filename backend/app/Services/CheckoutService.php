@@ -295,7 +295,7 @@ class CheckoutService
 
         $planPrice = $price->price;
         $planDiscount = $price->discount;
-        $subtotal = Money::subtract($planPrice, $planDiscount);
+        $subtotal = $price->finalPrice();
         $coupon = $this->coupons->apply($couponCode, $subtotal);
         $couponDiscount = $coupon['discount'] ?? '0.00';
         $taxAmount = '0.00';
@@ -341,12 +341,7 @@ class CheckoutService
             'plan_price' => $checkout['plan_price'],
             'plan_discount' => $checkout['plan_discount'],
             'subtotal' => $checkout['subtotal'],
-            'coupon' => $coupon === null ? null : [
-                'code' => $coupon['code'],
-                'discount_type' => $coupon['discount_type'],
-                'discount_value' => $coupon['discount_value'],
-                'discount' => $coupon['discount'],
-            ],
+            'coupon' => $this->couponSummary($coupon),
             'coupon_discount' => $checkout['coupon_discount'],
             'total_discount' => $checkout['total_discount'],
             'tax_amount' => $checkout['tax_amount'],
@@ -399,16 +394,29 @@ class CheckoutService
             'plan_price' => $price->price,
             'plan_discount' => $price->discount,
             'duration_days' => $checkout['duration_days'],
-            'coupon' => $coupon === null ? null : [
-                'code' => $coupon['code'],
-                'discount_type' => $coupon['discount_type'],
-                'discount_value' => $coupon['discount_value'],
-                'discount' => $coupon['discount'],
-            ],
+            'coupon' => $this->couponSummary($coupon),
             'subtotal' => $checkout['subtotal'],
             'coupon_discount' => $checkout['coupon_discount'],
             'tax_amount' => $checkout['tax_amount'],
             'total' => $checkout['total'],
+        ];
+    }
+
+    /**
+     * @param  array{id: int, code: string, discount_type: string, discount_value: string, discount: string}|null  $coupon
+     * @return array{code: string, discount_type: string, discount_value: string, discount: string}|null
+     */
+    private function couponSummary(?array $coupon): ?array
+    {
+        if ($coupon === null) {
+            return null;
+        }
+
+        return [
+            'code' => $coupon['code'],
+            'discount_type' => $coupon['discount_type'],
+            'discount_value' => $coupon['discount_value'],
+            'discount' => $coupon['discount'],
         ];
     }
 

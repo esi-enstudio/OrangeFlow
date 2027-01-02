@@ -42,6 +42,7 @@ import {
   billingCycleLabel,
   confirmCheckout,
   formatMoney,
+  hasDiscountAmount,
   isBillingCycle,
   orderStatusLabel,
   previewCheckout,
@@ -55,8 +56,8 @@ function getErrorMessage(error: unknown, fallback: string): string {
 }
 
 function discountBreakdown(preview: CheckoutPreview): string | null {
-  const hasPlanDiscount = preview.plan_discount !== "0.00";
-  const hasCouponDiscount = preview.coupon_discount !== "0.00";
+  const hasPlanDiscount = hasDiscountAmount(preview.plan_discount);
+  const hasCouponDiscount = hasDiscountAmount(preview.coupon_discount);
 
   if (hasPlanDiscount && hasCouponDiscount && preview.coupon) {
     return `Plan ${formatMoney(preview.plan_discount, preview.currency)} + coupon ${preview.coupon.code}`;
@@ -129,15 +130,13 @@ function CheckoutPageContent() {
   }, [router]);
 
   const loadPreview = useCallback(
-    async (couponCode: string | null, mode: "initial" | "coupon") => {
+    async (couponCode: string | null) => {
       if (planId === null || cycle === null) return;
 
       const sequence = ++requestSequence.current;
       setPreviewLoading(true);
+      setPreviewError("");
       setCouponError("");
-      if (mode === "initial") {
-        setPreviewError("");
-      }
 
       try {
         const result = await previewCheckout({
@@ -148,10 +147,7 @@ function CheckoutPageContent() {
         if (sequence !== requestSequence.current) return;
 
         setPreview(result);
-        setPreviewError("");
-        if (mode === "coupon") {
-          setCouponInput(result.coupon?.code ?? couponCode?.trim().toUpperCase() ?? "");
-        }
+        setCouponInput(result.coupon?.code ?? couponCode?.trim().toUpperCase() ?? "");
       } catch (error) {
         if (sequence !== requestSequence.current) return;
 
@@ -160,13 +156,13 @@ function CheckoutPageContent() {
           return;
         }
 
-        if (mode === "coupon" && error instanceof AuthError) {
-          setCouponError(
-            error.fieldErrors.coupon_code?.[0] ??
-              error.fieldErrors.plan_id?.[0] ??
-              error.fieldErrors.billing_cycle?.[0] ??
-              error.message,
-          );
+        const couponMessage =
+          couponCode !== null && error instanceof AuthError
+            ? error.fieldErrors.coupon_code?.[0]
+            : undefined;
+
+        if (couponMessage) {
+          setCouponError(couponMessage);
           return;
         }
 
@@ -181,54 +177,52 @@ function CheckoutPageContent() {
   );
 
   useEffect(() => {
-    if (authState !== "ready" || invalidLink || planId === null || cycle === null) return;
+    if (authState !== "ready" || invalidLink) return;
 
     let active = true;
-    const sequence = ++requestSequence.current;
-
-    previewCheckout({ plan_id: planId, billing_cycle: cycle })
-      .then((result) => {
-        if (!active || sequence !== requestSequence.current) return;
-        setPreview(result);
-        setPreviewError("");
-      })
-      .catch((error: unknown) => {
-        if (!active || sequence !== requestSequence.current) return;
-        if (error instanceof AuthError && error.status === 401) {
-          router.replace("/login");
-          return;
-        }
-        setPreviewError(getErrorMessage(error, "Unable to calculate checkout totals."));
-      })
-      .finally(() => {
-        if (active && sequence === requestSequence.current) {
-          setPreviewLoading(false);
-        }
-      });
+    queueMicrotask(() => {
+      if (active) void loadPreview(null);
+    });
 
     return () => {
       active = false;
     };
-  }, [authState, cycle, invalidLink, planId, router]);
+  }, [authState, invalidLink, loadPreview]);
 
   const handleApplyCoupon = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (previewLoading || confirming) return;
+
     const code = couponInput.trim();
     if (code.length === 0) {
       setCouponError("Enter a coupon code.");
       return;
     }
-    void loadPreview(code, "coupon");
+
+    setConfirmError("");
+    void loadPreview(code);
   };
 
   const handleRemoveCoupon = () => {
+    if (previewLoading || confirming) return;
+
     setCouponInput("");
     setCouponError("");
-    void loadPreview(null, "initial");
+    setConfirmError("");
+    void loadPreview(null);
   };
 
   const handleConfirm = async () => {
-    if (planId === null || cycle === null || !preview || confirming) return;
+    if (
+      planId === null ||
+      cycle === null ||
+      !preview ||
+      confirming ||
+      previewLoading ||
+      previewError
+    ) {
+      return;
+    }
 
     setConfirming(true);
     setConfirmError("");
@@ -255,7 +249,10 @@ function CheckoutPageContent() {
             error.fieldErrors.coupon_code?.[0] ??
             error.message,
         );
-        void loadPreview(preview.coupon?.code ?? null, "initial");
+        setPreview(null);
+        setCouponInput("");
+        setCouponError("");
+        void loadPreview(null);
         return;
       }
       setConfirmError(getErrorMessage(error, "Unable to confirm checkout."));
@@ -427,7 +424,7 @@ function CheckoutPageContent() {
               <Button
                 type="button"
                 variant="secondary"
-                onClick={() => void loadPreview(null, "initial")}
+                onClick={() => void loadPreview(null)}
               >
                 Retry
               </Button>
@@ -504,20 +501,25 @@ function CheckoutPageContent() {
                       <div className="min-w-[180px] flex-1">
                         <Input
                           id="coupon-code"
+                          name="coupon_code"
                           value={couponInput}
                           maxLength={64}
                           autoComplete="off"
                           spellCheck={false}
+                          disabled={previewLoading || confirming}
                           invalid={Boolean(couponError)}
                           aria-describedby={couponError ? "coupon-code-error" : undefined}
-                          onChange={(event) => setCouponInput(event.target.value)}
+                          onChange={(event) => {
+                            setCouponInput(event.target.value);
+                            if (couponError) setCouponError("");
+                          }}
                           placeholder="SAVE10"
                         />
                       </div>
                       <Button
                         type="submit"
                         variant="secondary"
-                        disabled={previewLoading}
+                        disabled={previewLoading || confirming}
                       >
                         {previewLoading && <Spinner className="h-4 w-4" />}
                         Apply
@@ -526,7 +528,7 @@ function CheckoutPageContent() {
                         <Button
                           type="button"
                           variant="ghost"
-                          disabled={previewLoading}
+                          disabled={previewLoading || confirming}
                           onClick={handleRemoveCoupon}
                         >
                           Remove
@@ -608,7 +610,7 @@ function CheckoutPageContent() {
                   <Button
                     type="button"
                     className="w-full"
-                    disabled={previewLoading || confirming}
+                    disabled={previewLoading || confirming || Boolean(previewError)}
                     onClick={() => void handleConfirm()}
                   >
                     {confirming ? (

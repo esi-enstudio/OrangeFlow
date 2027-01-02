@@ -35,6 +35,7 @@ import {
   formatMoney,
   getHousePlans,
   getPublicPlans,
+  hasDiscountAmount,
   type BillingCycle,
   type HousePlan,
 } from "@/lib/billing-checkout";
@@ -306,9 +307,7 @@ export default function BillingPlansPage() {
                   (entry) => entry.billing_cycle === selectedCycle,
                 );
                 const hasDiscount =
-                  price !== undefined &&
-                  price.discount !== "0.00" &&
-                  price.discount !== "0";
+                  price !== undefined && hasDiscountAmount(price.discount);
                 const checkoutHref = `/billing/checkout?plan=${plan.id}&cycle=${selectedCycle}`;
                 const availableCycles = plan.prices
                   .map((entry) => billingCycleLabel(entry.billing_cycle).toLowerCase())
@@ -500,7 +499,7 @@ export default function BillingPlansPage() {
                             <span className="mt-0.5 block text-[0.9231rem] font-medium text-orange-600 dark:text-orange-400">
                               {price ? formatMoney(price.final_price) : "Not available"}
                             </span>
-                            {price && price.discount !== "0.00" && (
+                            {price && hasDiscountAmount(price.discount) && (
                               <span className="mt-0.5 block text-[0.8462rem] font-normal text-zinc-400 dark:text-zinc-500">
                                 Save {formatMoney(price.discount)}
                               </span>
