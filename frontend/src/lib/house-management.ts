@@ -14,6 +14,8 @@ export interface House {
   latitude: string | null;
   longitude: string | null;
   bts_id: string | null;
+  logo_url: string | null;
+  banner_url: string | null;
   is_active: boolean;
   members_count: number;
   roles_count: number;
@@ -43,7 +45,15 @@ export interface HouseMember {
   permissions: string[];
 }
 
-export type HouseInput = Omit<House, "id" | "members_count" | "roles_count">;
+export type HouseInput = Omit<
+  House,
+  "id" | "logo_url" | "banner_url" | "members_count" | "roles_count"
+> & {
+  logo?: File;
+  banner?: File;
+  remove_logo?: boolean;
+  remove_banner?: boolean;
+};
 
 export interface HouseOption {
   id: string;
@@ -156,6 +166,8 @@ function parseHouse(value: unknown): House {
     latitude: nullableString(house, "latitude", invalidMessage),
     longitude: nullableString(house, "longitude", invalidMessage),
     bts_id: nullableString(house, "bts_id", invalidMessage),
+    logo_url: nullableString(house, "logo_url", invalidMessage),
+    banner_url: nullableString(house, "banner_url", invalidMessage),
     members_count: house.members_count,
     roles_count: house.roles_count,
   };
@@ -228,6 +240,17 @@ async function mutate(url: string, method: string, input: unknown): Promise<unkn
       "X-XSRF-TOKEN": token,
     },
     body: JSON.stringify(input),
+  });
+}
+
+async function mutateMultipart(url: string, input: FormData): Promise<unknown> {
+  const token = await csrfToken();
+  return request(url, {
+    method: "POST",
+    headers: {
+      "X-XSRF-TOKEN": token,
+    },
+    body: input,
   });
 }
 
@@ -388,11 +411,23 @@ export async function getHouse(houseId: string): Promise<House> {
 }
 
 export async function saveHouse(input: HouseInput, houseId?: string): Promise<House> {
+  const formData = new FormData();
+  for (const [key, value] of Object.entries(input)) {
+    if (value === undefined) continue;
+    if ((key === "logo" || key === "banner") && value instanceof File) {
+      formData.append(key, value);
+    } else if (typeof value === "boolean") {
+      formData.append(key, value ? "1" : "0");
+    } else {
+      formData.append(key, value === null ? "" : String(value));
+    }
+  }
+  if (houseId) formData.append("_method", "PATCH");
+
   const body = requireRecord(
-    await mutate(
+    await mutateMultipart(
       adminUrl(houseId ? `houses/${encodeURIComponent(houseId)}` : "houses"),
-      houseId ? "PATCH" : "POST",
-      input,
+      formData,
     ),
     "Invalid House response.",
   );

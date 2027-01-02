@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\HouseImageProcessingException;
+use App\Exceptions\HouseImageStorageException;
 use App\Http\Requests\IndexHousesRequest;
 use App\Http\Requests\StoreHouseRequest;
 use App\Http\Requests\UpdateHouseRequest;
@@ -9,14 +11,21 @@ use App\Models\ActivityLog;
 use App\Models\House;
 use App\Models\User;
 use App\Services\AuditLogService;
+use App\Services\HouseImageService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class AdminHouseController extends Controller
 {
-    public function __construct(private readonly AuditLogService $auditLog) {}
+    public function __construct(
+        private readonly AuditLogService $auditLog,
+        private readonly HouseImageService $houseImages,
+    ) {}
 
     public function index(IndexHousesRequest $request): JsonResponse
     {
@@ -116,14 +125,57 @@ class AdminHouseController extends Controller
 
     public function store(StoreHouseRequest $request): JsonResponse
     {
-        $house = House::create($request->validated());
-        $this->auditLog->record(
-            'house.created',
-            $house,
-            [],
-            $this->auditValues($house),
-            $request->user(),
-        );
+        $validated = $request->validated();
+        $logoContents = $this->processHouseImage($request->file('logo'), 'logo');
+        $bannerContents = $this->processHouseImage($request->file('banner'), 'banner');
+        unset($validated['logo'], $validated['banner']);
+        $storedPaths = [];
+
+        try {
+            $house = DB::transaction(function () use (
+                $validated,
+                $logoContents,
+                $bannerContents,
+                &$storedPaths,
+                $request,
+            ): House {
+                $house = House::create($validated);
+
+                if ($logoContents !== null) {
+                    $house->logo_path = $this->houseImages->storeLogo($house, $logoContents);
+                    $storedPaths[] = $house->logo_path;
+                }
+
+                if ($bannerContents !== null) {
+                    $house->banner_path = $this->houseImages->storeBanner($house, $bannerContents);
+                    $storedPaths[] = $house->banner_path;
+                }
+
+                if ($storedPaths !== []) {
+                    $house->save();
+                }
+
+                $this->auditLog->record(
+                    'house.created',
+                    $house,
+                    [],
+                    $this->auditValues($house),
+                    $request->user(),
+                );
+
+                return $house->refresh();
+            });
+        } catch (HouseImageStorageException) {
+            $this->cleanupHouseImages($storedPaths);
+
+            return response()->json([
+                'message' => 'The House images could not be stored. Please try again later.',
+            ], 500);
+        } catch (Throwable $exception) {
+            $this->cleanupHouseImages($storedPaths);
+
+            throw $exception;
+        }
 
         return response()->json(['house' => $this->housePayload($house)], 201);
     }
@@ -141,31 +193,102 @@ class AdminHouseController extends Controller
 
         $validated = $request->validated();
         $reason = $validated['reason'] ?? null;
-        unset($validated['reason']);
-        $oldValues = $this->auditValues($house);
+        $logoContents = $this->processHouseImage($request->file('logo'), 'logo');
+        $bannerContents = $this->processHouseImage($request->file('banner'), 'banner');
+        $removeLogo = (bool) ($validated['remove_logo'] ?? false);
+        $removeBanner = (bool) ($validated['remove_banner'] ?? false);
+        unset(
+            $validated['reason'],
+            $validated['logo'],
+            $validated['banner'],
+            $validated['remove_logo'],
+            $validated['remove_banner'],
+        );
 
-        $house->fill($validated);
-        $house->save();
-        $house->refresh();
-        $house->loadCount(['members', 'roles']);
-        $newValues = $this->auditValues($house);
+        $oldImagePaths = [
+            'logo' => $house->logo_path,
+            'banner' => $house->banner_path,
+        ];
+        $storedPaths = [];
 
-        $changedOld = [];
-        $changedNew = [];
-        foreach ($newValues as $key => $value) {
-            if ($oldValues[$key] !== $value) {
-                $changedOld[$key] = $oldValues[$key];
-                $changedNew[$key] = $value;
-            }
+        try {
+            $house = DB::transaction(function () use (
+                $request,
+                $house,
+                $validated,
+                $reason,
+                $logoContents,
+                $bannerContents,
+                $removeLogo,
+                $removeBanner,
+                &$storedPaths,
+            ): House {
+                $oldValues = $this->auditValues($house);
+                $house->fill($validated);
+
+                if ($logoContents !== null) {
+                    $house->logo_path = $this->houseImages->storeLogo($house, $logoContents);
+                    $storedPaths[] = $house->logo_path;
+                } elseif ($removeLogo) {
+                    $house->logo_path = null;
+                }
+
+                if ($bannerContents !== null) {
+                    $house->banner_path = $this->houseImages->storeBanner($house, $bannerContents);
+                    $storedPaths[] = $house->banner_path;
+                } elseif ($removeBanner) {
+                    $house->banner_path = null;
+                }
+
+                $house->save();
+                $house->refresh();
+                $house->loadCount(['members', 'roles']);
+                $newValues = $this->auditValues($house);
+
+                $changedOld = [];
+                $changedNew = [];
+                foreach ($newValues as $key => $value) {
+                    if ($oldValues[$key] !== $value) {
+                        $changedOld[$key] = $oldValues[$key];
+                        $changedNew[$key] = $value;
+                    }
+                }
+
+                if ($changedNew !== []) {
+                    $event = 'house.updated';
+                    if (array_key_exists('is_active', $changedNew) && count($changedNew) === 1) {
+                        $event = $changedNew['is_active'] ? 'house.activated' : 'house.deactivated';
+                    }
+
+                    $this->auditLog->record(
+                        $event,
+                        $house,
+                        $changedOld,
+                        $changedNew,
+                        $request->user(),
+                        $reason,
+                    );
+                }
+
+                return $house;
+            });
+        } catch (HouseImageStorageException) {
+            $this->cleanupHouseImages($storedPaths);
+
+            return response()->json([
+                'message' => 'The House images could not be stored. Please try again later.',
+            ], 500);
+        } catch (Throwable $exception) {
+            $this->cleanupHouseImages($storedPaths);
+
+            throw $exception;
         }
 
-        if ($changedNew !== []) {
-            $event = 'house.updated';
-            if (array_key_exists('is_active', $changedNew) && count($changedNew) === 1) {
-                $event = $changedNew['is_active'] ? 'house.activated' : 'house.deactivated';
+        foreach ($oldImagePaths as $asset => $oldPath) {
+            $newPath = $asset === 'logo' ? $house->logo_path : $house->banner_path;
+            if ($oldPath !== null && $oldPath !== $newPath) {
+                $this->houseImages->delete($oldPath);
             }
-
-            $this->auditLog->record($event, $house, $changedOld, $changedNew, $request->user(), $reason);
         }
 
         return response()->json(['house' => $this->housePayload($house)]);
@@ -303,6 +426,8 @@ class AdminHouseController extends Controller
             'latitude' => $house->latitude === null ? null : (string) $house->latitude,
             'longitude' => $house->longitude === null ? null : (string) $house->longitude,
             'bts_id' => $house->bts_id,
+            'has_logo' => $house->logo_path !== null,
+            'has_banner' => $house->banner_path !== null,
             'is_active' => (bool) $house->is_active,
         ];
     }
@@ -326,11 +451,41 @@ class AdminHouseController extends Controller
             'latitude' => $house->latitude,
             'longitude' => $house->longitude,
             'bts_id' => $house->bts_id,
+            'logo_url' => $this->houseImages->url($house->logo_path),
+            'banner_url' => $this->houseImages->url($house->banner_path),
             'is_active' => $house->is_active,
             'members_count' => (int) ($house->members_count ?? 0),
             'roles_count' => (int) ($house->roles_count ?? 0),
             'created_at' => $house->created_at?->toIso8601String(),
             'updated_at' => $house->updated_at?->toIso8601String(),
         ];
+    }
+
+    private function processHouseImage(?UploadedFile $file, string $field): ?string
+    {
+        if ($file === null) {
+            return null;
+        }
+
+        try {
+            return match ($field) {
+                'logo' => $this->houseImages->processLogo($file),
+                'banner' => $this->houseImages->processBanner($file),
+            };
+        } catch (HouseImageProcessingException) {
+            throw ValidationException::withMessages([
+                $field => ['The uploaded image could not be processed. Please try another image.'],
+            ]);
+        }
+    }
+
+    /**
+     * @param  list<string>  $paths
+     */
+    private function cleanupHouseImages(array $paths): void
+    {
+        foreach ($paths as $path) {
+            $this->houseImages->delete($path);
+        }
     }
 }

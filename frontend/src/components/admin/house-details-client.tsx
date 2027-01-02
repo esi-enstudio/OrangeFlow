@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -169,6 +170,30 @@ export function HouseDetailsClient({ houseId }: { houseId: string }) {
 
             {tab === "Overview" && (
               <Card className="p-5">
+                {(house.banner_url || house.logo_url) && (
+                  <div className="mb-5 flex flex-wrap items-start gap-4">
+                    {house.banner_url && (
+                      <Image
+                        src={house.banner_url}
+                        alt={`${house.name} banner`}
+                        width={960}
+                        height={240}
+                        unoptimized
+                        className="max-h-48 w-full rounded-lg border border-zinc-200 object-cover dark:border-zinc-700"
+                      />
+                    )}
+                    {house.logo_url && (
+                      <Image
+                        src={house.logo_url}
+                        alt={`${house.name} logo`}
+                        width={128}
+                        height={128}
+                        unoptimized
+                        className="h-24 w-24 rounded-lg border border-zinc-200 object-contain dark:border-zinc-700"
+                      />
+                    )}
+                  </div>
+                )}
                 <dl className="grid gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
                   <OverviewItem label="House Code" value={house.code} />
                   <OverviewItem label="House Name" value={house.name} />

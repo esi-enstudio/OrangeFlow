@@ -47,6 +47,26 @@ class UpdateHouseRequest extends FormRequest
             'longitude' => ['sometimes', 'nullable', 'numeric', 'between:-180,180'],
             'bts_id' => ['sometimes', 'nullable', 'string', 'max:255'],
             'is_active' => ['sometimes', 'boolean'],
+            'logo' => [
+                'sometimes',
+                'file',
+                'image',
+                'mimes:jpg,jpeg,png,webp',
+                'mimetypes:image/jpeg,image/png,image/webp',
+                'max:5120',
+                'dimensions:max_width=4096,max_height=4096',
+            ],
+            'banner' => [
+                'sometimes',
+                'file',
+                'image',
+                'mimes:jpg,jpeg,png,webp',
+                'mimetypes:image/jpeg,image/png,image/webp',
+                'max:5120',
+                'dimensions:max_width=4096,max_height=4096',
+            ],
+            'remove_logo' => ['sometimes', 'boolean'],
+            'remove_banner' => ['sometimes', 'boolean'],
             'reason' => ['sometimes', 'nullable', 'string', 'max:2000'],
         ];
     }

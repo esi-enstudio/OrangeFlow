@@ -37,6 +37,8 @@ class House extends Tenant
             'latitude',
             'longitude',
             'bts_id',
+            'logo_path',
+            'banner_path',
             'is_active',
             'archived_at',
         ];
