@@ -219,7 +219,7 @@ class GatewayCheckoutFlowTest extends TestCase
         $this->assertSame('pending_payment', $order->status->value);
         $this->assertDatabaseCount('payment_submissions', 0);
         $this->assertDatabaseCount('subscriptions', 0);
-        $this->assertSame(0, \App\Models\Subscription::query()->withoutGlobalScope(HouseScope::class)->count());
+        $this->assertSame(0, Subscription::query()->withoutGlobalScope(HouseScope::class)->count());
         $this->assertDatabaseHas('notification_deliveries', ['notification_type' => 'payment.failed']);
         $this->assertSame(3, DB::table('activity_logs')->where('event', 'gateway_checkout.failed')->count());
 

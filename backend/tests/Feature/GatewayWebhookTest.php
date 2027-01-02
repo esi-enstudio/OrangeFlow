@@ -4,15 +4,14 @@ namespace Tests\Feature;
 
 use App\Models\GatewayCheckout;
 use App\Models\GatewayWebhookEvent;
-use App\Models\House;
 use App\Models\Invoice;
 use App\Models\PaymentSubmission;
 use App\Models\Scopes\HouseScope;
 use App\Models\Subscription;
 use App\Models\SubscriptionOrder;
-use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpClientRequest;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Tests\Concerns\InteractsWithBilling;
 use Tests\TestCase;
@@ -147,7 +146,7 @@ class GatewayWebhookTest extends TestCase
 
     public function test_failed_renewal_webhook_applies_grace_without_extending_subscription(): void
     {
-        $this->travelTo(\Illuminate\Support\Carbon::parse('2027-09-01 10:00:00'));
+        $this->travelTo(Carbon::parse('2027-09-01 10:00:00'));
 
         $superAdmin = $this->superAdmin();
         $house = $this->house('HOUSE-GW-GRACE', 'Grace House');
@@ -164,7 +163,7 @@ class GatewayWebhookTest extends TestCase
         $subscription = $this->withHouseContext($house, fn () => Subscription::query()->firstOrFail());
         $this->assertSame('2027-09-30', $subscription->end_date?->format('Y-m-d'));
 
-        $this->travelTo(\Illuminate\Support\Carbon::parse('2027-09-30 10:00:00'));
+        $this->travelTo(Carbon::parse('2027-09-30 10:00:00'));
 
         $renewalOrderId = (int) $this->actingAs($admin)
             ->withSession(['active_house_id' => $house->getKey()])
@@ -221,7 +220,7 @@ class GatewayWebhookTest extends TestCase
         $this->assertSame('2027-09-30', $subscription->end_date?->format('Y-m-d'));
         $this->assertSame('2027-10-03', $subscription->grace_ends_at?->format('Y-m-d'));
 
-        $this->travelTo(\Illuminate\Support\Carbon::parse('2027-10-02 09:00:00'));
+        $this->travelTo(Carbon::parse('2027-10-02 09:00:00'));
         $subscription->refresh();
         $this->assertTrue($subscription->hasAccess());
         $this->artisan('subscriptions:expire')->assertSuccessful();
@@ -231,7 +230,7 @@ class GatewayWebhookTest extends TestCase
             $this->assertSame('2027-09-30', $fresh->end_date?->format('Y-m-d'));
         });
 
-        $this->travelTo(\Illuminate\Support\Carbon::parse('2027-10-04 09:00:00'));
+        $this->travelTo(Carbon::parse('2027-10-04 09:00:00'));
         $subscription->refresh();
         $this->assertFalse($subscription->hasAccess());
         $this->artisan('subscriptions:expire')->assertSuccessful();

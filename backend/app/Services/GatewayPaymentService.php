@@ -18,6 +18,7 @@ use App\Models\SubscriptionOrder;
 use App\Models\SubscriptionRenewal;
 use App\Models\User;
 use App\Support\Gateways\GatewayChargeResult;
+use App\Support\Gateways\GatewayVerificationResult;
 use App\Support\Money;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
@@ -76,24 +77,12 @@ class GatewayPaymentService
             return $this->frontendRedirect($status === 'CANCELLED' ? 'cancelled' : 'failed', $checkout);
         }
 
-        if ($verification->reference !== null && $verification->reference !== $checkout->reference) {
-            $this->markFailed($checkout, 'Gateway transaction reference mismatch.', 'failed');
+        $failure = $this->verificationFailure($checkout, $verification);
 
-            return $this->frontendRedirect('failed', $checkout, 'reference_mismatch');
-        }
+        if ($failure !== null) {
+            $this->markFailed($checkout, $failure['reason'], 'failed');
 
-        $mismatch = $this->mismatchReason($checkout, $verification->amount, $verification->currency);
-
-        if ($mismatch !== null) {
-            $this->markFailed($checkout, $mismatch, 'failed');
-
-            return $this->frontendRedirect('failed', $checkout, 'amount_mismatch');
-        }
-
-        if ($verification->transactionId === null || trim($verification->transactionId) === '') {
-            $this->markFailed($checkout, 'The gateway did not return a transaction ID.', 'failed');
-
-            return $this->frontendRedirect('failed', $checkout);
+            return $this->frontendRedirect('failed', $checkout, $failure['code']);
         }
 
         try {
@@ -208,25 +197,11 @@ class GatewayPaymentService
             return response()->json(['status' => 'failed']);
         }
 
-        if ($verification->reference !== null && $verification->reference !== $checkout->reference) {
-            $this->markFailed($checkout, 'Gateway transaction reference mismatch.', 'failed');
-            $this->finishEvent($event, 'failed', 'Gateway transaction reference mismatch.');
+        $failure = $this->verificationFailure($checkout, $verification);
 
-            return response()->json(['status' => 'failed']);
-        }
-
-        $mismatch = $this->mismatchReason($checkout, $verification->amount, $verification->currency);
-
-        if ($mismatch !== null) {
-            $this->markFailed($checkout, $mismatch, 'failed');
-            $this->finishEvent($event, 'failed', $mismatch);
-
-            return response()->json(['status' => 'failed']);
-        }
-
-        if ($verification->transactionId === null || trim($verification->transactionId) === '') {
-            $this->markFailed($checkout, 'The gateway did not return a transaction ID.', 'failed');
-            $this->finishEvent($event, 'failed', 'Missing transaction ID.');
+        if ($failure !== null) {
+            $this->markFailed($checkout, $failure['reason'], 'failed');
+            $this->finishEvent($event, 'failed', $failure['reason']);
 
             return response()->json(['status' => 'failed']);
         }
@@ -606,6 +581,32 @@ class GatewayPaymentService
             ->where('payment_gateway_id', $gateway->getKey())
             ->where('reference', $reference)
             ->first();
+    }
+
+    /**
+     * Validate the server-side verification result against the checkout.
+     *
+     * @return array{reason: string, code: string|null}|null
+     */
+    private function verificationFailure(
+        GatewayCheckout $checkout,
+        GatewayVerificationResult $verification,
+    ): ?array {
+        if ($verification->reference !== null && $verification->reference !== $checkout->reference) {
+            return ['reason' => 'Gateway transaction reference mismatch.', 'code' => 'reference_mismatch'];
+        }
+
+        $mismatch = $this->mismatchReason($checkout, $verification->amount, $verification->currency);
+
+        if ($mismatch !== null) {
+            return ['reason' => $mismatch, 'code' => 'amount_mismatch'];
+        }
+
+        if ($verification->transactionId === null || trim($verification->transactionId) === '') {
+            return ['reason' => 'The gateway did not return a transaction ID.', 'code' => null];
+        }
+
+        return null;
     }
 
     private function mismatchReason(GatewayCheckout $checkout, ?string $amount, ?string $currency): ?string

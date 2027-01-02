@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\GatewayMode;
+use App\Services\PaymentGatewayManager;
 use Database\Factories\PaymentGatewayFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -77,7 +78,7 @@ class PaymentGateway extends Model
 
     public function hasRequiredCredentials(): bool
     {
-        foreach (app(\App\Services\PaymentGatewayManager::class)->driver($this)->credentialKeys() as $key) {
+        foreach (app(PaymentGatewayManager::class)->driver($this)->credentialKeys() as $key) {
             if ($this->credential($key) === null) {
                 return false;
             }

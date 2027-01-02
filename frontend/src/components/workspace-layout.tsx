@@ -50,6 +50,7 @@ export type WorkspaceSection =
   | "Subscription"
   | "Payment Verification"
   | "Payment Methods"
+  | "Payment Gateways"
   | "Invoices";
 
 type NavItem = {
@@ -90,6 +91,11 @@ const navSections: ReadonlyArray<{ label: string; items: readonly NavItem[] }> =
         name: "Payment Methods",
         icon: TrendUpIcon,
         href: "/admin/payment-methods",
+      },
+      {
+        name: "Payment Gateways",
+        icon: SlidersIcon,
+        href: "/admin/payment-gateways",
       },
       {
         name: "Invoices",

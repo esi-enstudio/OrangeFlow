@@ -21,8 +21,8 @@ Pure math is covered by PHPUnit unit tests; database-backed calculations are cov
 | Price and discount calculation | `Tests\Unit\MoneyTest`, `BillingCalculationTest::test_price_discount_billing_cycle_and_coupon_totals_use_decimal_math` |
 | Coupon discount (fixed, percentage, cap, subtotal cap) | `PlanCheckoutTest`, `BillingCalculationTest` |
 | Billing cycle calculation (30/90/365 days, invalid cycle) | `Tests\Unit\BillingCycleTest`, `BillingCalculationTest` |
-| Subscription expiry calculation (inclusive dates, day-after expiry) | `BillingCalculationTest::test_subscription_dates_are_inclusive_and_expire_the_day_after_end_date` |
-| Renewal calculation (extension vs restart) | `BillingCalculationTest::test_renewal_period_boundaries_extend_active_and_restart_expired_subscriptions` |
+| Subscription expiry calculation (inclusive dates, day-after expiry, grace period) | `Tests\Unit\SubscriptionCalculationTest`, `BillingCalculationTest::test_subscription_dates_are_inclusive_and_expire_the_day_after_end_date` |
+| Renewal calculation (extension vs restart) | `Tests\Unit\SubscriptionCalculationTest`, `BillingCalculationTest::test_renewal_period_boundaries_extend_active_and_restart_expired_subscriptions` |
 | Upgrade calculation (prorated remaining credit) | `BillingCalculationTest::test_upgrade_preview_prorates_remaining_credit_on_first_and_last_day` |
 
 ### FR-02 Feature testing
@@ -90,11 +90,12 @@ Database row locks (`lockForUpdate`) and the partial unique index provide the re
 
 - **Database migration:** `docs/deployment.md` §3, including backup-before-migrate and `migrate --force` procedure.
 - **Queue worker:** `queue` service in `docker-compose.yml`; `docs/deployment.md` §4.
-- **Scheduler:** `scheduler` service running `schedule:work`, with `orders:expire`, `subscriptions:expire`, `billing:apply-scheduled-plan-changes`, and `billing:renewal-reminders`; `docs/deployment.md` §5.
+- **Scheduler:** `scheduler` service running `schedule:work`, with `orders:expire`, `subscriptions:expire`, `billing:apply-scheduled-plan-changes`, `billing:renewal-reminders`, and `billing:auto-renew`; `docs/deployment.md` §5.
 - **File storage:** private proof disk and public asset disk rules; `docs/deployment.md` §6.
 - **Environment configuration:** production values and secret handling; `docs/deployment.md` §2.
 - **Logging and monitoring:** daily logs, health endpoints, failed jobs, notification deliveries, backup age; `docs/deployment.md` §9.
-- **Backup strategy and recovery:** `scripts/backup-db.sh`, `scripts/restore-db.sh`, retention, and restore procedure; `docs/deployment.md` §7–§8.
+- **Backup strategy and recovery:** `scripts/backup-db.sh`, `scripts/restore-db.sh`, retention, and restore procedure; `docs/deployment.md` §7–§8. Verified against local PostgreSQL: checksum OK, scratch restore matched migration/order/payment/subscription counts, and `subscriptions_one_active_per_house` exists.
+- **CI checks:** `.github/workflows/laravel-quality.yml` runs Pint, PHPUnit, `composer audit`, static analysis when configured, plus frontend `npm ci`, `npm audit`, lint, and production build.
 
 ## 3. Acceptance criteria
 

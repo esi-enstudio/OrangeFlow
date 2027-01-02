@@ -53,6 +53,11 @@ import {
   type PaymentMethod,
   type PaymentSubmission,
 } from "@/lib/payments";
+import {
+  getHousePaymentGateways,
+  initiateGatewayCheckout,
+  type HousePaymentGateway,
+} from "@/lib/gateways";
 
 const textareaClassName =
   "w-full rounded-lg border border-zinc-300 bg-white px-3 py-2.5 text-[1rem] text-zinc-900 outline-none transition placeholder:text-zinc-400 focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:placeholder:text-zinc-500";
@@ -80,12 +85,13 @@ function localDateString(): string {
 }
 
 async function fetchPaymentPageData(targetOrderId: number) {
-  const [orderResult, methodResult] = await Promise.all([
+  const [orderResult, methodResult, gateways] = await Promise.all([
     getHouseOrder(targetOrderId),
     getHousePaymentMethods(),
+    getHousePaymentGateways().catch(() => [] as HousePaymentGateway[]),
   ]);
 
-  return { orderResult, methodResult };
+  return { orderResult, methodResult, gateways };
 }
 
 function FieldError({ id, message }: { id: string; message?: string }) {
@@ -114,6 +120,9 @@ function SubmitPaymentContent() {
   const [authError, setAuthError] = useState("");
   const [order, setOrder] = useState<SubscriptionOrder | null>(null);
   const [methods, setMethods] = useState<PaymentMethod[]>([]);
+  const [gateways, setGateways] = useState<HousePaymentGateway[]>([]);
+  const [startingGatewayId, setStartingGatewayId] = useState<number | null>(null);
+  const [gatewayError, setGatewayError] = useState("");
   const [config, setConfig] = useState<PaymentConfig | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -172,10 +181,12 @@ function SubmitPaymentContent() {
   const loadData = useCallback(
     async (targetOrderId: number) => {
       try {
-        const { orderResult, methodResult } = await fetchPaymentPageData(targetOrderId);
+        const { orderResult, methodResult, gateways: gatewayOptions } =
+          await fetchPaymentPageData(targetOrderId);
         setOrder(orderResult);
         setAmount(orderResult.total);
         setMethods(methodResult.methods);
+        setGateways(gatewayOptions);
         setConfig(methodResult.config);
         setLoadError("");
       } catch (error) {
@@ -196,11 +207,12 @@ function SubmitPaymentContent() {
 
     let active = true;
     fetchPaymentPageData(orderId)
-      .then(({ orderResult, methodResult }) => {
+      .then(({ orderResult, methodResult, gateways: gatewayOptions }) => {
         if (!active) return;
         setOrder(orderResult);
         setAmount(orderResult.total);
         setMethods(methodResult.methods);
+        setGateways(gatewayOptions);
         setConfig(methodResult.config);
         setLoadError("");
       })
@@ -223,6 +235,24 @@ function SubmitPaymentContent() {
 
   const selectedMethod =
     methods.find((method) => method.id === selectedMethodId) ?? null;
+
+  const handleGatewayCheckout = async (gateway: HousePaymentGateway) => {
+    if (startingGatewayId !== null || order === null) return;
+
+    setStartingGatewayId(gateway.id);
+    setGatewayError("");
+    try {
+      const result = await initiateGatewayCheckout(order.id, gateway.id);
+      window.location.assign(result.redirect_url);
+    } catch (error) {
+      if (error instanceof AuthError && error.status === 401) {
+        router.replace("/login");
+        return;
+      }
+      setGatewayError(getErrorMessage(error, "Unable to start the online payment."));
+      setStartingGatewayId(null);
+    }
+  };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -456,11 +486,49 @@ function SubmitPaymentContent() {
             </Link>
           </Card>
         ) : (
-          <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <div className="space-y-5">
+            <Card className="min-w-0 overflow-hidden">
+              <SectionHeader
+                icon={<TrendUpIcon className="h-4 w-4" />}
+                title="Pay online"
+                description="You will be redirected to the gateway. Payment is verified on the server before your subscription changes."
+              />
+              <div className="space-y-3 p-5" aria-live="polite">
+                {gatewayError && <Alert variant="error">{gatewayError}</Alert>}
+                {gateways.length === 0 ? (
+                  <p className="text-[0.9231rem] text-zinc-500 dark:text-zinc-400">
+                    No online payment gateways are available. Use the manual payment form below.
+                  </p>
+                ) : (
+                  <>
+                    <div className="flex flex-wrap gap-2">
+                      {gateways.map((gateway) => (
+                        <Button
+                          key={gateway.id}
+                          type="button"
+                          disabled={startingGatewayId !== null}
+                          onClick={() => void handleGatewayCheckout(gateway)}
+                        >
+                          {startingGatewayId === gateway.id && (
+                            <Spinner className="h-4 w-4" />
+                          )}
+                          Pay with {gateway.name}
+                        </Button>
+                      ))}
+                    </div>
+                    <p className="text-[0.8462rem] text-zinc-500 dark:text-zinc-400">
+                      After completing the online payment you will return to the Payments page with the result.
+                    </p>
+                  </>
+                )}
+              </div>
+            </Card>
+
+            <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
             <Card className="min-w-0 overflow-hidden">
               <SectionHeader
                 icon={<UploadIcon className="h-4 w-4" />}
-                title="Payment details"
+                title="Manual payment details"
                 description="Only active methods are shown. Inactive methods cannot receive new submissions."
               />
               <form onSubmit={handleSubmit} className="space-y-5 p-5" noValidate>
@@ -758,6 +826,7 @@ function SubmitPaymentContent() {
                 )}
               </div>
             </Card>
+            </div>
           </div>
         )}
       </div>

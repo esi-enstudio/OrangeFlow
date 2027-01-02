@@ -11,8 +11,10 @@ import {
   Badge,
   Button,
   Card,
+  Label,
   SectionHeader,
   Skeleton,
+  Spinner,
   Table,
   TableBody,
   TableCell,
@@ -51,6 +53,12 @@ import {
   type RenewalRecord,
   type SubscriptionStatus,
 } from "@/lib/subscription";
+import {
+  disableSubscriptionAutoRenewal,
+  enableSubscriptionAutoRenewal,
+  getSubscriptionAutoRenewal,
+  type AutoRenewalState,
+} from "@/lib/gateways";
 
 function getErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
@@ -107,6 +115,11 @@ export default function BillingSubscriptionPage() {
   const [renewalTotal, setRenewalTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [autoRenewal, setAutoRenewal] = useState<AutoRenewalState | null>(null);
+  const [autoRenewalError, setAutoRenewalError] = useState("");
+  const [autoRenewalSuccess, setAutoRenewalSuccess] = useState("");
+  const [autoRenewalBusy, setAutoRenewalBusy] = useState(false);
+  const [selectedGatewayId, setSelectedGatewayId] = useState<number | null>(null);
 
   const loadSubscription = useCallback(async () => {
     setLoading(true);
@@ -119,6 +132,27 @@ export default function BillingSubscriptionPage() {
       setRenewals(renewalResult.renewals);
       setRenewalTotal(renewalResult.meta.total);
       setLoadError("");
+
+      if (subscriptionResult === null) {
+        setAutoRenewal(null);
+      } else {
+        try {
+          const autoRenewalState = await getSubscriptionAutoRenewal(subscriptionResult.id);
+          setAutoRenewal(autoRenewalState);
+          setSelectedGatewayId(
+            autoRenewalState.auto_renewal?.gateway?.id ??
+              autoRenewalState.gateways.find((gateway) => gateway.has_saved_token)?.id ??
+              autoRenewalState.gateways[0]?.id ??
+              null,
+          );
+          setAutoRenewalError("");
+        } catch (autoRenewalLoadError) {
+          setAutoRenewal(null);
+          setAutoRenewalError(
+            getErrorMessage(autoRenewalLoadError, "Unable to load automatic renewal settings."),
+          );
+        }
+      }
     } catch (error) {
       if (error instanceof AuthError && error.status === 401) {
         router.replace("/login");
@@ -163,6 +197,55 @@ export default function BillingSubscriptionPage() {
       active = false;
     };
   }, [loadSubscription, router]);
+
+  const handleEnableAutoRenewal = async () => {
+    if (subscription === null || selectedGatewayId === null || autoRenewalBusy) return;
+
+    setAutoRenewalBusy(true);
+    setAutoRenewalError("");
+    setAutoRenewalSuccess("");
+    try {
+      const schedule = await enableSubscriptionAutoRenewal(
+        subscription.id,
+        selectedGatewayId,
+      );
+      setAutoRenewal((current) =>
+        current === null ? current : { ...current, auto_renewal: schedule },
+      );
+      setAutoRenewalSuccess("Automatic renewal enabled.");
+    } catch (error) {
+      if (error instanceof AuthError && error.status === 401) {
+        router.replace("/login");
+        return;
+      }
+      setAutoRenewalError(getErrorMessage(error, "Unable to enable automatic renewal."));
+    } finally {
+      setAutoRenewalBusy(false);
+    }
+  };
+
+  const handleDisableAutoRenewal = async () => {
+    if (subscription === null || autoRenewalBusy) return;
+
+    setAutoRenewalBusy(true);
+    setAutoRenewalError("");
+    setAutoRenewalSuccess("");
+    try {
+      const schedule = await disableSubscriptionAutoRenewal(subscription.id);
+      setAutoRenewal((current) =>
+        current === null ? current : { ...current, auto_renewal: schedule },
+      );
+      setAutoRenewalSuccess("Automatic renewal disabled.");
+    } catch (error) {
+      if (error instanceof AuthError && error.status === 401) {
+        router.replace("/login");
+        return;
+      }
+      setAutoRenewalError(getErrorMessage(error, "Unable to disable automatic renewal."));
+    } finally {
+      setAutoRenewalBusy(false);
+    }
+  };
 
   if (authState === "checking") return <SessionCheckingScreen />;
 
@@ -400,6 +483,122 @@ export default function BillingSubscriptionPage() {
                 </div>
               </div>
             </Card>
+
+            {autoRenewal !== null && (
+              <Card className="min-w-0 overflow-hidden">
+                <SectionHeader
+                  icon={<CalendarIcon className="h-4 w-4" />}
+                  title="Automatic renewal"
+                  description="Charge the saved gateway token before the subscription expires. Failed payments follow the grace policy and retry schedule."
+                  action={
+                    autoRenewal.auto_renewal?.is_enabled ? (
+                      <Badge variant="green">Enabled</Badge>
+                    ) : (
+                      <Badge variant="violet">Disabled</Badge>
+                    )
+                  }
+                />
+                <div className="space-y-4 p-5" aria-live="polite">
+                  {autoRenewalError && <Alert variant="error">{autoRenewalError}</Alert>}
+                  {autoRenewalSuccess && <Alert variant="success">{autoRenewalSuccess}</Alert>}
+
+                  {autoRenewal.auto_renewal?.is_enabled ? (
+                    <div className="space-y-4">
+                      <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                        <DetailRow
+                          label="Next charge date"
+                          value={formatDate(autoRenewal.auto_renewal.next_charge_at)}
+                        />
+                        <DetailRow
+                          label="Gateway"
+                          value={autoRenewal.auto_renewal.gateway?.name ?? "—"}
+                        />
+                        <DetailRow
+                          label="Saved token"
+                          value={autoRenewal.auto_renewal.token?.label ?? "Saved token"}
+                        />
+                      </dl>
+                      {autoRenewal.auto_renewal.last_failure_reason && (
+                        <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[0.8462rem] text-red-700 dark:border-red-900/60 dark:bg-red-500/10 dark:text-red-300">
+                          Last failure: {autoRenewal.auto_renewal.last_failure_reason}
+                          {" "}(attempt {autoRenewal.auto_renewal.attempt_count})
+                        </p>
+                      )}
+                      <div>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="small"
+                          disabled={autoRenewalBusy}
+                          onClick={() => void handleDisableAutoRenewal()}
+                        >
+                          {autoRenewalBusy && <Spinner className="h-4 w-4" />}
+                          Disable automatic renewal
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {!canChangePlan ? (
+                        <p className="text-[0.9231rem] text-zinc-500 dark:text-zinc-400">
+                          Automatic renewal can be enabled when the subscription is active.
+                        </p>
+                      ) : autoRenewal.gateways.length === 0 ? (
+                        <p className="text-[0.9231rem] text-zinc-500 dark:text-zinc-400">
+                          No active gateway supports recurring payments. Pay online with a recurring-capable gateway to save a token.
+                        </p>
+                      ) : (
+                        <>
+                          <div className="flex flex-wrap items-end gap-3">
+                            <div className="min-w-[220px] flex-1">
+                              <Label htmlFor="auto-renewal-gateway">Payment gateway</Label>
+                              <select
+                                id="auto-renewal-gateway"
+                                value={selectedGatewayId ?? ""}
+                                onChange={(event) =>
+                                  setSelectedGatewayId(
+                                    event.target.value === "" ? null : Number(event.target.value),
+                                  )
+                                }
+                                className="mt-1.5 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2.5 text-[1rem] text-zinc-900 outline-none transition focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                              >
+                                {autoRenewal.gateways.map((gateway) => (
+                                  <option key={gateway.id} value={gateway.id}>
+                                    {gateway.name}
+                                    {gateway.has_saved_token ? "" : " (no saved token)"}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                            <Button
+                              type="button"
+                              size="small"
+                              disabled={
+                                autoRenewalBusy ||
+                                selectedGatewayId === null ||
+                                !autoRenewal.gateways.some(
+                                  (gateway) =>
+                                    gateway.id === selectedGatewayId && gateway.has_saved_token,
+                                )
+                              }
+                              onClick={() => void handleEnableAutoRenewal()}
+                            >
+                              {autoRenewalBusy && <Spinner className="h-4 w-4" />}
+                              Enable automatic renewal
+                            </Button>
+                          </div>
+                          {!autoRenewal.gateways.some((gateway) => gateway.has_saved_token) && (
+                            <p className="text-[0.8462rem] text-zinc-500 dark:text-zinc-400">
+                              No saved recurring token is available yet. Pay an order online with this gateway to save one.
+                            </p>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </Card>
+            )}
 
             <div className="grid gap-5 lg:grid-cols-2">
               <Card className="min-w-0 overflow-hidden">

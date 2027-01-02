@@ -1,5 +1,7 @@
 <?php
 
+use App\Services\Gateways\SslCommerzGatewayDriver;
+
 return [
 
     /*
@@ -50,7 +52,7 @@ return [
 
     'gateways' => [
         'drivers' => [
-            'sslcommerz' => App\Services\Gateways\SslCommerzGatewayDriver::class,
+            'sslcommerz' => SslCommerzGatewayDriver::class,
         ],
 
         'frontend_url' => env('FRONTEND_URL', 'http://localhost:3000'),

@@ -302,6 +302,45 @@ class AutoRenewalTest extends TestCase
         $this->assertSame(3, SubscriptionAutoRenewal::query()->withoutGlobalScope(HouseScope::class)->firstOrFail()->attempt_count);
     }
 
+    public function test_reenabling_a_paused_schedule_starts_a_fresh_attempt_cycle(): void
+    {
+        $this->travelTo(Carbon::parse('2027-09-01 10:00:00'));
+
+        $superAdmin = $this->superAdmin();
+        $house = $this->house('HOUSE-AR-5', 'Auto Renew Re-enable House');
+        $admin = $this->member();
+        $this->attachHouseAdmin($superAdmin, $house, $admin);
+
+        [$gateway, $subscription] = $this->activateWithFakeGateway($superAdmin, $house, $admin);
+
+        $this->actingAs($admin)
+            ->withSession(['active_house_id' => $house->getKey()])
+            ->putJson("/api/house/subscriptions/{$subscription->id}/auto-renewal", [
+                'payment_gateway_id' => $gateway['id'],
+            ])
+            ->assertOk();
+
+        $this->withHouseContext($house, function (): void {
+            $schedule = SubscriptionAutoRenewal::query()->firstOrFail();
+            $schedule->attempt_count = 3;
+            $schedule->is_enabled = false;
+            $schedule->next_charge_at = null;
+            $schedule->last_failure_reason = 'Insufficient balance';
+            $schedule->save();
+        });
+
+        $this->actingAs($admin)
+            ->withSession(['active_house_id' => $house->getKey()])
+            ->putJson("/api/house/subscriptions/{$subscription->id}/auto-renewal", [
+                'payment_gateway_id' => $gateway['id'],
+            ])
+            ->assertOk()
+            ->assertJsonPath('auto_renewal.is_enabled', true)
+            ->assertJsonPath('auto_renewal.attempt_count', 0)
+            ->assertJsonPath('auto_renewal.next_charge_at', '2027-09-30')
+            ->assertJsonPath('auto_renewal.last_failure_reason', null);
+    }
+
     public function test_auto_renewal_recovers_after_earlier_failure(): void
     {
         $this->travelTo(Carbon::parse('2027-09-01 10:00:00'));

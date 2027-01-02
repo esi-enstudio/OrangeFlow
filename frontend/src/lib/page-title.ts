@@ -15,6 +15,7 @@ const pageTitles: Record<string, string> = {
   "/billing/history": "Billing History",
   "/admin/payments": "Payment Verification",
   "/admin/payment-methods": "Payment Methods",
+  "/admin/payment-gateways": "Payment Gateways",
   "/admin/invoices": "Invoices",
 };
 

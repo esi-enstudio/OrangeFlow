@@ -11,7 +11,6 @@ use App\Models\PaymentGateway;
 use App\Models\Scopes\HouseScope;
 use App\Models\SubscriptionOrder;
 use App\Models\User;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Throwable;
 

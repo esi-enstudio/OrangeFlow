@@ -12,11 +12,19 @@ docker compose exec app php artisan test
 
 # Code style on changed backend files (run on the host; the container mount cannot see .git)
 php backend/vendor/bin/pint --dirty --format agent
+# Container alternative without Git metadata:
+docker compose exec app ./vendor/bin/pint --test
+
+# Dependency security audits
+docker compose exec app composer audit --no-interaction
+cd frontend && npm audit --omit=dev --audit-level=high && cd ..
 
 # Frontend lint and production build (inside frontend/)
 npm run lint
 npm run build
 ```
+
+The same checks run in CI through `.github/workflows/laravel-quality.yml` (Pint, PHPUnit, `composer audit`, frontend `npm ci`, `npm audit`, lint, and production build).
 
 The billing test suites cover calculation math, checkout, orders, manual payments, verification, activation, renewals, invoices, plan changes, notifications, multi-tenant isolation, concurrency/idempotency, and security (`BillingCalculationTest`, `BillingTenantIsolationTest`, `BillingConcurrencyTest`, `BillingSecurityTest`, plus unit tests in `tests/Unit`).
 
@@ -97,7 +105,8 @@ The `scheduler` service runs `php artisan schedule:work` and runs these register
 | `orders:expire` | every minute, no overlap | Expire overdue `pending_payment` orders. |
 | `subscriptions:expire` | every minute, no overlap | Expire active/trialing subscriptions after `end_date`. |
 | `billing:apply-scheduled-plan-changes` | daily, no overlap | Apply scheduled downgrades on effective date. |
-| `billing:renewal-reminders` | daily 09:00 (billing timezone), no overlap | Send 7-day renewal reminders once. |
+| `billing:renewal-reminders` | daily 09:00 (billing timezone), no overlap | Send 7/3/1/expiry-date renewal reminders once per active member. |
+| `billing:auto-renew` | daily 01:00 (billing timezone), no overlap | Charge saved gateway tokens for auto-renewal subscriptions. |
 
 - Check the schedule: `docker compose exec app php artisan schedule:list`.
 - On a non-Docker host, run the equivalent cron entry instead of `schedule:work`:

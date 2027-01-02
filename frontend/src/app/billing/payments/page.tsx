@@ -150,8 +150,49 @@ function ProofViewer({ payment }: { payment: PaymentSubmission }) {
   );
 }
 
+type GatewayOutcome = {
+  outcome: "success" | "failed" | "cancelled" | "pending" | "error";
+  order: string | null;
+  reason: string | null;
+};
+
+const GATEWAY_REASON_LABELS: Record<string, string> = {
+  verification_unavailable: "The gateway could not verify the payment yet. Check again in a moment.",
+  reference_mismatch: "The gateway transaction did not match this order.",
+  amount_mismatch: "The paid amount or currency did not match this order.",
+  payment_not_applied: "The payment could not be applied to this order.",
+  unknown_reference: "The payment reference was not found.",
+};
+
+function parseGatewayOutcome(search: string): GatewayOutcome | null {
+  const params = new URLSearchParams(search);
+  const outcome = params.get("gateway");
+
+  if (
+    outcome !== "success" &&
+    outcome !== "failed" &&
+    outcome !== "cancelled" &&
+    outcome !== "pending" &&
+    outcome !== "error"
+  ) {
+    return null;
+  }
+
+  const order = params.get("order");
+  const reason = params.get("reason");
+
+  return {
+    outcome,
+    order: order !== null && /^[A-Za-z0-9-]{1,50}$/.test(order) ? order : null,
+    reason: reason !== null && Object.hasOwn(GATEWAY_REASON_LABELS, reason) ? reason : null,
+  };
+}
+
 export default function BillingPaymentsPage() {
   const router = useRouter();
+  const [gatewayOutcome] = useState<GatewayOutcome | null>(() =>
+    typeof window === "undefined" ? null : parseGatewayOutcome(window.location.search),
+  );
   const [user, setUser] = useState<AuthUser | null>(() => peekSessionUser() ?? null);
   const [authState, setAuthState] = useState<"checking" | "ready" | "error">(
     () => (peekSessionUser() ? "ready" : "checking"),
@@ -229,6 +270,14 @@ export default function BillingPaymentsPage() {
     },
     [router],
   );
+
+  useEffect(() => {
+    if (gatewayOutcome === null) return;
+
+    const url = new URL(window.location.href);
+    url.search = "";
+    window.history.replaceState({}, "", url.toString());
+  }, [gatewayOutcome]);
 
   useEffect(() => {
     let active = true;
@@ -336,6 +385,32 @@ export default function BillingPaymentsPage() {
             </Link>
           </div>
         </header>
+
+        {gatewayOutcome !== null && (
+          <Alert
+            variant={
+              gatewayOutcome.outcome === "success"
+                ? "success"
+                : gatewayOutcome.outcome === "pending"
+                  ? "info"
+                  : "error"
+            }
+          >
+            {gatewayOutcome.outcome === "success" &&
+              (gatewayOutcome.order
+                ? `Payment verified for order ${gatewayOutcome.order}. Your subscription is updated.`
+                : "Payment verified. Your subscription is updated.")}
+            {gatewayOutcome.outcome === "failed" &&
+              "The online payment failed. You can try again from an awaiting order."}
+            {gatewayOutcome.outcome === "cancelled" &&
+              "The online payment was cancelled. No subscription changes were made."}
+            {gatewayOutcome.outcome === "pending" &&
+              "The gateway payment is still pending verification. Refresh this page in a moment."}
+            {gatewayOutcome.outcome === "error" &&
+              "The online payment reference was not found. No subscription changes were made."}
+            {gatewayOutcome.reason && ` ${GATEWAY_REASON_LABELS[gatewayOutcome.reason]}`}
+          </Alert>
+        )}
 
         <Card className="min-w-0 overflow-hidden">
           <SectionHeader

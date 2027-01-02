@@ -216,7 +216,6 @@ class PaymentGatewayService
     /**
      * Fill missing credential keys from the incoming payload and drop unknown keys.
      *
-     * @param  mixed  $input
      * @param  array<int, string>  $keys
      * @return array<string, string>
      */

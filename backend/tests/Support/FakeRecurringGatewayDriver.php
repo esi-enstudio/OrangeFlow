@@ -3,7 +3,6 @@
 namespace Tests\Support;
 
 use App\Contracts\PaymentGatewayDriver;
-use App\Enums\GatewayMode;
 use App\Models\GatewayCheckout;
 use App\Models\GatewayPaymentToken;
 use App\Models\PaymentGateway;

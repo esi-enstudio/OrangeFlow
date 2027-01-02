@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\GatewayCheckoutStatus;
+use App\Enums\SubscriptionOrderStatus;
 use App\Enums\SubscriptionStatus;
 use App\Exceptions\GatewayException;
 use App\Models\GatewayCheckout;
@@ -16,6 +17,7 @@ use App\Models\SubscriptionOrder;
 use App\Models\User;
 use App\Support\Gateways\GatewayChargeResult;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -97,6 +99,12 @@ class AutoRenewalService
             ];
 
             $nextCharge = $subscription->end_date?->toDateString() ?? now()->toDateString();
+            $maxAttempts = max(1, (int) config('billing.gateways.auto_renewal_max_attempts', 3));
+            $keepRetrySchedule = $schedule !== null
+                && $schedule->is_enabled
+                && $schedule->attempt_count > 0
+                && $schedule->attempt_count < $maxAttempts
+                && $schedule->next_charge_at !== null;
 
             if ($schedule === null) {
                 $schedule = SubscriptionAutoRenewal::create([
@@ -114,9 +122,10 @@ class AutoRenewalService
                 $schedule->payment_gateway_id = $gateway->getKey();
                 $schedule->gateway_payment_token_id = $token->getKey();
                 $schedule->is_enabled = true;
-                $schedule->next_charge_at = $schedule->attempt_count > 0 && $schedule->next_charge_at !== null
+                $schedule->next_charge_at = $keepRetrySchedule
                     ? $schedule->next_charge_at
                     : $nextCharge;
+                $schedule->attempt_count = $keepRetrySchedule ? $schedule->attempt_count : 0;
                 $schedule->last_failure_reason = null;
                 $schedule->save();
             }
@@ -382,7 +391,7 @@ class AutoRenewalService
         try {
             $order = $this->renewals->confirm($subscription->refresh(), $billingCycle, null, $actor, $house);
         } catch (Throwable $exception) {
-            $reason = $exception instanceof \Illuminate\Http\Exceptions\HttpResponseException
+            $reason = $exception instanceof HttpResponseException
                 ? 'A renewal order could not be created.'
                 : ($exception->getMessage() !== '' ? $exception->getMessage() : 'A renewal order could not be created.');
 
@@ -472,11 +481,11 @@ class AutoRenewalService
         try {
             $fresh = SubscriptionOrder::query()->find($order->getKey());
 
-            if ($fresh === null || $fresh->status !== \App\Enums\SubscriptionOrderStatus::PendingPayment) {
+            if ($fresh === null || $fresh->status !== SubscriptionOrderStatus::PendingPayment) {
                 return;
             }
 
-            $this->orders->transition($fresh, \App\Enums\SubscriptionOrderStatus::Cancelled, $actor);
+            $this->orders->transition($fresh, SubscriptionOrderStatus::Cancelled, $actor);
         } catch (Throwable) {
             // The order may already be expired/cancelled; leave it untouched.
         }
