@@ -49,7 +49,7 @@ Required production values:
 | `DB_CONNECTION` / host / db | `pgsql` / internal service | PostgreSQL stays on the Docker network only. |
 | `CACHE_STORE`, `SESSION_DRIVER`, `QUEUE_CONNECTION` | `redis` | Do not switch back to `file`/`database`. |
 | `REDIS_HOST` | `redis` | Redis stays on the Docker network only. |
-| `MAIL_MAILER` | `smtp` (or another real transport) | `log` and `array` are rejected outside testing. |
+| `MAIL_MAILER` | `smtp` (or another real transport) | `log`, `array`, and local Mailpit are not production delivery transports. |
 | `LOG_CHANNEL` / `LOG_STACK` | `stack` / `daily` | Daily files with rotation. |
 | `LOG_DAILY_DAYS` | `14` or more | Retention for operational logs. |
 | `LOG_LEVEL` | `info` | Use `debug` only during a short investigation. |
@@ -66,6 +66,8 @@ Update `backend/config/cors.php` `allowed_origins` to the production frontend or
 Never put payment proofs, `.env`, keys, OTP codes, or passwords in logs or audit rows.
 
 After changing `backend/.env`, restart the application containers: `docker compose restart app nginx queue scheduler`.
+
+Local development uses Mailpit to capture messages without sending them to real recipients. Production must use a real mail provider with an authorized sender identity.
 
 ## 3. Database migrations
 

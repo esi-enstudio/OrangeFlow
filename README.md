@@ -12,6 +12,7 @@ Full-stack project with a Laravel API and a Next.js frontend.
 ## Architecture
 
 - **Backend, queue worker, scheduler, PostgreSQL, Redis and Nginx** run in Docker (`docker-compose.yml`).
+- **Mailpit** runs in Docker and captures local mail for testing; it does not deliver email externally.
 - **Frontend** does **not** run in Docker. It runs on the host with `npm run dev`.
 
 ## Ports
@@ -20,8 +21,10 @@ Full-stack project with a Laravel API and a Next.js frontend.
 |---|---|
 | Frontend (host) | http://localhost:3000 |
 | Backend API (Docker, Nginx) | http://localhost:8002 |
+| Mailpit inbox (host loopback) | http://localhost:8025 |
 | PostgreSQL | internal only (`postgres:5432`) |
 | Redis | internal only (`redis:6379`) |
+| Mailpit SMTP | internal only (`mailpit:1025`) |
 
 > Port 8000 was already in use on the host, so the API uses **8002**.
 
@@ -37,7 +40,10 @@ Laravel `.env` (in `backend/`) is configured for:
 
 - `DB_CONNECTION=pgsql`, `DB_HOST=postgres`, database/user/password `orangeflow`
 - `CACHE_STORE=redis`, `SESSION_DRIVER=redis`, `QUEUE_CONNECTION=redis`, `REDIS_HOST=redis`
+- `MAIL_MAILER=smtp`, `MAIL_HOST=mailpit`, `MAIL_PORT=1025` (messages appear in the local Mailpit inbox and are not delivered externally)
 - `APP_URL=http://localhost:8002`
+
+Mailpit keeps test messages in a Docker volume with automatic message deletion disabled. Clear them from the inbox at `http://localhost:8025` when needed.
 
 Frontend `.env.local` (in `frontend/`):
 
@@ -125,7 +131,7 @@ uses a different origin. Login is limited to three attempts per minute.
 
 - User avatars are stored under `user/avatar/` on the disk set by `AVATAR_DISK` (`public` locally; switch it to `s3` or another configured disk in production). After a fresh local setup, run `docker compose exec app php artisan storage:link` so Nginx can serve `/storage/...`.
 - `docker compose restart` only restarts running containers. After a Dockerfile or compose change, use `docker compose up -d --build`.
-- After changing `backend/.env`, run `docker compose restart app nginx`.
+- After changing `backend/.env`, run `docker compose restart app nginx queue scheduler`.
 - `docker compose down -v` deletes the database data. `docker compose down` keeps it.
 - CORS allows the frontend origin `http://localhost:3000` only.
 

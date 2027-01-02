@@ -62,6 +62,7 @@ export default function LoginPage() {
   const [verificationPending, setVerificationPending] = useState(false);
   const [resendPending, setResendPending] = useState(false);
   const [resendMessage, setResendMessage] = useState("");
+  const otpVerificationInFlight = useRef(false);
 
   useEffect(() => {
     if (resendCooldownVersion === 0) return;
@@ -135,59 +136,18 @@ export default function LoginPage() {
     }
   });
 
-  const handleOtpChange = (index: number, value: string) => {
-  const enteredDigits = value.replace(/\D/g, "").slice(0, 6);
-  if (!enteredDigits) {
-    setOtpDigits((current) =>
-      current.map((digit, digitIndex) => (digitIndex === index ? "" : digit)),
-    );
-    return;
-  }
-
-  const digits = Array.from(enteredDigits);
-  setOtpDigits((current) => {
-    const next = [...current];
-    digits.forEach((digit, offset) => {
-      if (index + offset < next.length) {
-        next[index + offset] = digit;
-      }
-    });
-    return next;
-  });
-
-  const focusIndex = Math.min(index + digits.length, otpDigits.length - 1);
-  otpInputRefs.current[focusIndex]?.focus();
-  };
-
-  const handleOtpKeyDown = (index: number, event: KeyboardEvent<HTMLInputElement>) => {
-  if (event.key === "Backspace" && !otpDigits[index] && index > 0) {
-    event.preventDefault();
-    const previousIndex = index - 1;
-    setOtpDigits((current) =>
-      current.map((digit, digitIndex) => (digitIndex === previousIndex ? "" : digit)),
-    );
-    otpInputRefs.current[previousIndex]?.focus();
-  } else if (event.key === "ArrowLeft" && index > 0) {
-    event.preventDefault();
-    otpInputRefs.current[index - 1]?.focus();
-  } else if (event.key === "ArrowRight" && index < otpDigits.length - 1) {
-    event.preventDefault();
-    otpInputRefs.current[index + 1]?.focus();
-  }
-  };
-
-  const handleOtpSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!challengeId) return;
+  const verifyOtpCode = async (code: string) => {
+    if (!challengeId || otpVerificationInFlight.current) return;
 
     setError("");
     setResendMessage("");
-    const parsed = loginOtpSchema.safeParse({ code: otpDigits.join("") });
+    const parsed = loginOtpSchema.safeParse({ code });
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? "Enter the 6-digit code.");
       return;
     }
 
+    otpVerificationInFlight.current = true;
     setVerificationPending(true);
     try {
       await verifyLoginOtp(challengeId, parsed.data.code);
@@ -199,8 +159,57 @@ export default function LoginPage() {
           : "Unable to verify the code. Please try again.",
       );
     } finally {
+      otpVerificationInFlight.current = false;
       setVerificationPending(false);
     }
+  };
+
+  const handleOtpChange = (index: number, value: string) => {
+    const enteredDigits = value.replace(/\D/g, "").slice(0, 6);
+    const nextDigits = [...otpDigits];
+    let focusIndex = index;
+
+    if (enteredDigits.length > 1) {
+      nextDigits.fill("");
+      Array.from(enteredDigits).forEach((digit, digitIndex) => {
+        nextDigits[digitIndex] = digit;
+      });
+      focusIndex = enteredDigits.length - 1;
+    } else {
+      nextDigits[index] = enteredDigits;
+      if (enteredDigits !== "") {
+        focusIndex = Math.min(index + 1, nextDigits.length - 1);
+      }
+    }
+
+    setOtpDigits(nextDigits);
+    otpInputRefs.current[focusIndex]?.focus();
+
+    if (nextDigits.every((digit) => digit !== "")) {
+      void verifyOtpCode(nextDigits.join(""));
+    }
+  };
+
+  const handleOtpKeyDown = (index: number, event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Backspace" && !otpDigits[index] && index > 0) {
+      event.preventDefault();
+      const previousIndex = index - 1;
+      setOtpDigits((current) =>
+        current.map((digit, digitIndex) => (digitIndex === previousIndex ? "" : digit)),
+      );
+      otpInputRefs.current[previousIndex]?.focus();
+    } else if (event.key === "ArrowLeft" && index > 0) {
+      event.preventDefault();
+      otpInputRefs.current[index - 1]?.focus();
+    } else if (event.key === "ArrowRight" && index < otpDigits.length - 1) {
+      event.preventDefault();
+      otpInputRefs.current[index + 1]?.focus();
+    }
+  };
+
+  const handleOtpSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    await verifyOtpCode(otpDigits.join(""));
   };
 
   const handleResend = async () => {

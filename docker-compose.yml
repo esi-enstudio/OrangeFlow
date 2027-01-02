@@ -11,6 +11,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      mailpit:
+        condition: service_started
     restart: unless-stopped
 
   queue:
@@ -26,6 +28,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      mailpit:
+        condition: service_started
     restart: unless-stopped
 
   scheduler:
@@ -41,6 +45,19 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    restart: unless-stopped
+
+  mailpit:
+    image: axllent/mailpit:v1.35
+    container_name: orangeflow_mailpit
+    environment:
+      MP_ALLOWED_HOSTS: localhost:8025,127.0.0.1:8025
+      MP_DATABASE: /data/mailpit.db
+      MP_MAX_MESSAGES: 0
+    ports:
+      - "127.0.0.1:8025:8025"
+    volumes:
+      - mailpit_data:/data
     restart: unless-stopped
 
   nginx:
@@ -86,3 +103,4 @@ services:
 volumes:
   postgres_data:
   redis_data:
+  mailpit_data:
