@@ -2,16 +2,18 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\ResolvesHouseSubscription;
 use App\Http\Requests\CancelPlanChangeRequest;
 use App\Http\Requests\PlanChangePreviewRequest;
 use App\Models\House;
-use App\Models\Subscription;
 use App\Models\SubscriptionPlanChange;
 use App\Services\PlanChangeService;
 use Illuminate\Http\JsonResponse;
 
 class PlanChangeController extends Controller
 {
+    use ResolvesHouseSubscription;
+
     public function __construct(private readonly PlanChangeService $planChanges) {}
 
     public function preview(PlanChangePreviewRequest $request, int $subscription): JsonResponse
@@ -104,13 +106,6 @@ class PlanChangeController extends Controller
                 'total' => $changes->total(),
             ],
         ]);
-    }
-
-    private function findHouseSubscription(int $subscriptionId): Subscription
-    {
-        return Subscription::query()
-            ->whereKey($subscriptionId)
-            ->firstOrFail();
     }
 
     private function findHousePlanChange(int $planChangeId): SubscriptionPlanChange

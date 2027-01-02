@@ -1,6 +1,6 @@
 # PRD 07 — Renewal Management
 
-Status: Implemented (renewal checkout APIs, manual payment reuse, atomic extension/restart on approval, immutable renewal history, House renewal UI, tests).
+Status: Implemented and reviewed (renewal checkout APIs, manual payment reuse, atomic extension/restart on approval, immutable renewal history, House renewal UI, feature + Playwright tests).
 
 Related: [Master PRD](PRD-00-MASTER.md) · [PRD 03 — Subscription Order Management](PRD-03-SUBSCRIPTION-ORDER-MANAGEMENT.md) · [PRD 04 — Manual Payment System](PRD-04-MANUAL-PAYMENT-SYSTEM.md) · [PRD 05 — Payment Verification](PRD-05-PAYMENT-VERIFICATION.md) · [PRD 06 — Subscription Activation & Access Control](PRD-06-SUBSCRIPTION-ACTIVATION-ACCESS-CONTROL.md)
 
@@ -320,6 +320,17 @@ New feature suite: `backend/tests/Feature/RenewalManagementTest.php` (4 tests):
 4. Rejected payment and non-renewable cases: cancel pending renewal order leaves subscription unchanged; rejected renewal payment leaves subscription active with old end date, zero renewal records, no `subscription.renewed` audit, empty history; cancelled subscription preview/confirm `409`; inactive plan preview `422`.
 
 Existing Phase 01–06 suites continue to pass; full backend suite passes.
+
+Playwright coverage: `frontend/e2e/renewal-management.spec.ts` — House Admin activates an initial subscription, opens `/billing/subscription` and sees "Renew subscription" plus empty renewal history, opens `/billing/renewal`, sees the extension schedule, checks server quarterly preview totals/dates, switches billing cycles, creates a renewal order, verifies pending renewal does not change dates or block feature access and duplicate renewal confirm returns `409`, submits the manual payment, Super Admin approves it, and then verifies the same subscription is extended from the day after the old end date, the immutable renewal history row appears with extension type/order/amount/approver, and `/billing/subscription` shows the renewal history. Requires a House Admin with `subscriptions.view`.
+
+### Review fixes (PRD-07 review)
+
+- Extracted the shared extension/restart date calculation into `Subscription::renewalPeriod()` and reused it in both `RenewalService::renewalSummary()` (preview) and `SubscriptionService::applyRenewalFromPaidOrder()` (approval) so preview and approval rules cannot drift.
+- Added an approval-time current-subscription guard in `applyRenewalFromPaidOrder()`: a paid renewal order cannot renew an old subscription when another subscription is now current (`409 Only the current subscription can be renewed.`).
+- Extracted duplicated `findHouseSubscription()` controller methods into the shared `ResolvesHouseSubscription` trait (used by `RenewalController`, `AutoRenewalController`, and `PlanChangeController`).
+- Extracted duplicated `dateString()` helpers into `App\Support\DateValue::toDateString()` and reused it in subscription/renewal payload traits, `HouseSubscriptionController`, `SubscriptionService`, and `PaymentSubmissionService`.
+- Removed the unused `RenewalException::missingSubscription()` duplicate helper.
+- Extracted duplicated frontend billing display helpers (`formatDate`, `formatCycle`, `statusVariant`, renewal status check) into `frontend/src/lib/subscription-display.ts` and reused them in `/billing/subscription` and `/billing/renewal` pages.
 
 ## 12. Future-phase hooks
 

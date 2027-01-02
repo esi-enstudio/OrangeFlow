@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Concerns;
 
 use App\Models\Subscription;
+use App\Support\DateValue;
 
 trait FormatsSubscriptionPayloads
 {
@@ -31,9 +32,9 @@ trait FormatsSubscriptionPayloads
             'duration_days' => $subscription->duration_days,
             'status' => $status->value,
             'status_label' => $status->label(),
-            'start_date' => $this->dateString($subscription->start_date),
-            'end_date' => $this->dateString($subscription->end_date),
-            'grace_ends_at' => $this->dateString($subscription->grace_ends_at),
+            'start_date' => DateValue::toDateString($subscription->start_date),
+            'end_date' => DateValue::toDateString($subscription->end_date),
+            'grace_ends_at' => DateValue::toDateString($subscription->grace_ends_at),
             'activated_at' => $subscription->activated_at?->toIso8601String(),
             'cancelled_at' => $subscription->cancelled_at?->toIso8601String(),
             'remaining_days' => $subscription->remainingDays(),
@@ -55,18 +56,5 @@ trait FormatsSubscriptionPayloads
     protected function normalizedSubscriptionFeatures(Subscription $subscription): array
     {
         return $subscription->features();
-    }
-
-    private function dateString(mixed $date): ?string
-    {
-        if ($date === null) {
-            return null;
-        }
-
-        if ($date instanceof \DateTimeInterface) {
-            return $date->format('Y-m-d');
-        }
-
-        return (string) $date;
     }
 }

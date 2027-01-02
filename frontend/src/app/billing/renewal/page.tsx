@@ -46,32 +46,15 @@ import {
   type HouseSubscription,
   type RenewalPreview,
 } from "@/lib/subscription";
+import {
+  formatSubscriptionCycle as formatCycle,
+  formatSubscriptionDate as formatDate,
+  isRenewableSubscriptionStatus as isRenewableStatus,
+  subscriptionStatusVariant as statusVariant,
+} from "@/lib/subscription-display";
 
 function getErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
-}
-
-function formatDate(value: string | null): string {
-  if (!value) return "—";
-
-  const date = new Date(`${value}T00:00:00`);
-  return Number.isNaN(date.getTime())
-    ? value
-    : date.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
-}
-
-function formatCycle(cycle: string): string {
-  return cycle.replaceAll("_", " ").replace(/^\w/, (letter) => letter.toUpperCase());
-}
-
-function isRenewableStatus(status: HouseSubscription["status"]): boolean {
-  return status === "active" || status === "trialing" || status === "expired";
-}
-
-function statusVariant(status: HouseSubscription["status"]): "green" | "orange" | "violet" {
-  if (status === "active" || status === "trialing") return "green";
-  if (status === "expired" || status === "cancelled") return "violet";
-  return "orange";
 }
 
 export default function BillingRenewalPage() {

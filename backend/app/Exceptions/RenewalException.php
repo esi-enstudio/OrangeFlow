@@ -30,9 +30,4 @@ class RenewalException extends RuntimeException
     {
         return new self('A renewal order is already pending for this subscription.');
     }
-
-    public static function missingSubscription(): self
-    {
-        return new self('The renewal order is not linked to a subscription.');
-    }
 }

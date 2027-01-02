@@ -6,6 +6,7 @@ use App\Enums\BillingCycle;
 use App\Enums\SubscriptionOrderStatus;
 use App\Enums\SubscriptionStatus;
 use App\Exceptions\PlanChangeException;
+use App\Exceptions\RenewalException;
 use App\Exceptions\SubscriptionException;
 use App\Models\House;
 use App\Models\PaymentSubmission;
@@ -16,6 +17,7 @@ use App\Models\SubscriptionOrder;
 use App\Models\SubscriptionPlanChange;
 use App\Models\SubscriptionRenewal;
 use App\Models\User;
+use App\Support\DateValue;
 use Illuminate\Support\Facades\DB;
 
 class SubscriptionService
@@ -375,26 +377,19 @@ class SubscriptionService
             throw SubscriptionException::notRenewable($previousStatus);
         }
 
-        $today = now()->startOfDay();
+        $current = $this->currentForHouse($lockedHouse);
+        if ($current === null || (int) $current->getKey() !== (int) $subscription->getKey()) {
+            throw RenewalException::notCurrent();
+        }
+
         $durationDays = max(1, (int) $lockedOrder->duration_days);
         $previousStart = $subscription->start_date?->format('Y-m-d');
         $previousEnd = $subscription->end_date?->format('Y-m-d');
-        $currentEnd = $subscription->end_date?->copy()->startOfDay();
-        $isActiveWindow = $previousStatus->grantsAccess()
-            && $currentEnd !== null
-            && $today->lessThanOrEqualTo($currentEnd);
-
-        if ($isActiveWindow) {
-            $renewalType = 'extension';
-            $newStart = $currentEnd->copy()->addDay()->startOfDay();
-            $newEnd = $newStart->copy()->addDays($durationDays - 1);
-            $activatedAt = null;
-        } else {
-            $renewalType = 'restart';
-            $newStart = $today->copy();
-            $newEnd = $newStart->copy()->addDays($durationDays - 1);
-            $activatedAt = now();
-        }
+        $period = $subscription->renewalPeriod($durationDays);
+        $renewalType = $period['mode'];
+        $newStart = $period['start'];
+        $newEnd = $period['end'];
+        $activatedAt = $renewalType === 'restart' ? now() : null;
 
         $planSnapshot = $this->snapshotArray($lockedOrder->plan_snapshot);
         $priceSnapshot = $this->enrichPriceSnapshot(
@@ -685,8 +680,8 @@ class SubscriptionService
                 'house_id' => (string) $subscription->house_id,
                 'subscription_order_id' => $subscription->subscription_order_id,
                 'plan_id' => $subscription->plan_id,
-                'start_date' => $this->dateString($subscription->start_date),
-                'end_date' => $this->dateString($subscription->end_date),
+                'start_date' => DateValue::toDateString($subscription->start_date),
+                'end_date' => DateValue::toDateString($subscription->end_date),
                 'cancelled_at' => $subscription->cancelled_at?->toIso8601String(),
             ], $extraNew),
             $actor,
@@ -741,19 +736,6 @@ class SubscriptionService
         }
 
         return $subscription;
-    }
-
-    private function dateString(mixed $date): ?string
-    {
-        if ($date === null) {
-            return null;
-        }
-
-        if ($date instanceof \DateTimeInterface) {
-            return $date->format('Y-m-d');
-        }
-
-        return (string) $date;
     }
 
     /**

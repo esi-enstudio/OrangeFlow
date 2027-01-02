@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Concerns;
 
 use App\Enums\SubscriptionStatus;
 use App\Models\SubscriptionRenewal;
+use App\Support\DateValue;
 
 trait FormatsRenewalPayloads
 {
@@ -28,10 +29,10 @@ trait FormatsRenewalPayloads
             'renewal_type' => $renewal->renewal_type,
             'previous_status' => $previousStatus->value,
             'previous_status_label' => $previousStatus->label(),
-            'previous_start_date' => $this->dateString($renewal->previous_start_date),
-            'previous_end_date' => $this->dateString($renewal->previous_end_date),
-            'new_start_date' => $this->dateString($renewal->new_start_date),
-            'new_end_date' => $this->dateString($renewal->new_end_date),
+            'previous_start_date' => DateValue::toDateString($renewal->previous_start_date),
+            'previous_end_date' => DateValue::toDateString($renewal->previous_end_date),
+            'new_start_date' => DateValue::toDateString($renewal->new_start_date),
+            'new_end_date' => DateValue::toDateString($renewal->new_end_date),
             'duration_days' => $renewal->duration_days,
             'billing_cycle' => $renewal->billing_cycle,
             'amount' => $renewal->amount,
@@ -50,18 +51,5 @@ trait FormatsRenewalPayloads
             'approved_at' => $renewal->approved_at?->toIso8601String(),
             'created_at' => $renewal->created_at?->toIso8601String(),
         ];
-    }
-
-    private function dateString(mixed $date): ?string
-    {
-        if ($date === null) {
-            return null;
-        }
-
-        if ($date instanceof \DateTimeInterface) {
-            return $date->format('Y-m-d');
-        }
-
-        return (string) $date;
     }
 }

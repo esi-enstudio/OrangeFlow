@@ -6,6 +6,7 @@ use App\Http\Controllers\Concerns\FormatsSubscriptionPayloads;
 use App\Http\Controllers\Concerns\ResolvesActiveHouse;
 use App\Models\Subscription;
 use App\Services\SubscriptionService;
+use App\Support\DateValue;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -54,7 +55,7 @@ class HouseSubscriptionController extends Controller
                 ],
                 'status' => $status->value,
                 'status_label' => $status->label(),
-                'end_date' => $this->dateString($subscription->end_date),
+                'end_date' => DateValue::toDateString($subscription->end_date),
                 'remaining_days' => $subscription->remainingDays(),
             ],
         ]);

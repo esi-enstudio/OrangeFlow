@@ -40,6 +40,11 @@ import {
 } from "@/lib/billing-checkout";
 import { subscriptionPageErrorMessage } from "@/lib/subscription-page-error";
 import {
+  formatSubscriptionCycle as formatCycle,
+  formatSubscriptionDate as formatDate,
+  subscriptionStatusVariant as statusVariant,
+} from "@/lib/subscription-display";
+import {
   getHouseRenewals,
   getHouseSubscription,
   type HouseSubscription,
@@ -51,32 +56,11 @@ function getErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
 }
 
-function statusVariant(status: SubscriptionStatus): "green" | "orange" | "violet" {
-  if (status === "active" || status === "trialing") return "green";
-  if (status === "expired" || status === "cancelled") return "violet";
-  return "orange";
-}
-
-function formatDate(value: string | null): string {
-  if (!value) return "—";
-
-  const date = new Date(`${value}T00:00:00`);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
-}
-
 function formatDateTime(value: string | null): string {
   if (!value) return "—";
 
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
-}
-
-function formatCycle(cycle: string): string {
-  return cycle.replaceAll("_", " ").replace(/^\w/, (letter) => letter.toUpperCase());
 }
 
 function renewalTypeLabel(type: RenewalRecord["renewal_type"]): string {

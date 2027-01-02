@@ -153,6 +153,38 @@ class Subscription extends Model
      * after its current end date, or restarts an expired subscription from the
      * supplied new start date.
      */
+    /**
+     * Calculate a renewal period using the shared extension/restart rule:
+     * access-granting subscriptions extend from the day after end_date;
+     * expired or overdue subscriptions restart from the calculation day.
+     *
+     * @return array{mode: 'extension'|'restart', start: Carbon, end: Carbon}
+     */
+    public function renewalPeriod(int $durationDays, ?Carbon $today = null): array
+    {
+        $durationDays = max(1, $durationDays);
+        $day = ($today ?? now())->copy()->startOfDay();
+        $status = $this->statusEnum();
+        $endDate = $this->end_date?->copy()->startOfDay();
+        $isActiveWindow = $status->grantsAccess()
+            && $endDate !== null
+            && $day->lessThanOrEqualTo($endDate);
+
+        if ($isActiveWindow) {
+            $mode = 'extension';
+            $start = $endDate->copy()->addDay()->startOfDay();
+        } else {
+            $mode = 'restart';
+            $start = $day->copy();
+        }
+
+        return [
+            'mode' => $mode,
+            'start' => $start,
+            'end' => $start->copy()->addDays($durationDays - 1),
+        ];
+    }
+
     public function applyRenewalPeriod(
         ?string $startDate,
         string $endDate,

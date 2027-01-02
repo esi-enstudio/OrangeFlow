@@ -12,6 +12,7 @@ use App\Models\PaymentSubmission;
 use App\Models\Scopes\HouseScope;
 use App\Models\SubscriptionOrder;
 use App\Models\User;
+use App\Support\DateValue;
 use App\Support\Money;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
@@ -152,7 +153,7 @@ class PaymentSubmissionService
                         'amount' => $payment->amount,
                         'currency' => $payment->currency,
                         'transaction_id' => $payment->transaction_id,
-                        'payment_date' => $this->dateString($payment->payment_date),
+                        'payment_date' => DateValue::toDateString($payment->payment_date),
                         'status' => $payment->status->value,
                         'has_proof' => $payment->proof_path !== null,
                     ],
@@ -263,18 +264,5 @@ class PaymentSubmissionService
         $trimmed = trim($value);
 
         return $trimmed === '' ? null : $trimmed;
-    }
-
-    private function dateString(mixed $date): ?string
-    {
-        if ($date === null) {
-            return null;
-        }
-
-        if ($date instanceof \DateTimeInterface) {
-            return $date->format('Y-m-d');
-        }
-
-        return (string) $date;
     }
 }

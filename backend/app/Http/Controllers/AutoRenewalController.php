@@ -4,10 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Exceptions\GatewayException;
 use App\Http\Controllers\Concerns\ResolvesActiveHouse;
+use App\Http\Controllers\Concerns\ResolvesHouseSubscription;
 use App\Http\Requests\GatewayAutoRenewalRequest;
 use App\Models\GatewayPaymentToken;
 use App\Models\PaymentGateway;
-use App\Models\Subscription;
 use App\Services\AutoRenewalService;
 use App\Services\PaymentGatewayManager;
 use Illuminate\Http\JsonResponse;
@@ -15,7 +15,7 @@ use Illuminate\Http\Request;
 
 class AutoRenewalController extends Controller
 {
-    use ResolvesActiveHouse;
+    use ResolvesActiveHouse, ResolvesHouseSubscription;
 
     public function __construct(
         private readonly AutoRenewalService $autoRenewals,
@@ -101,12 +101,5 @@ class AutoRenewalController extends Controller
             ->filter()
             ->values()
             ->all();
-    }
-
-    private function findHouseSubscription(int $subscriptionId): Subscription
-    {
-        return Subscription::query()
-            ->whereKey($subscriptionId)
-            ->firstOrFail();
     }
 }

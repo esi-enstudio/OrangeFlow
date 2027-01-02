@@ -5,9 +5,9 @@ namespace App\Http\Controllers;
 use App\Http\Controllers\Concerns\FormatsOrderPayloads;
 use App\Http\Controllers\Concerns\FormatsRenewalPayloads;
 use App\Http\Controllers\Concerns\ResolvesActiveHouse;
+use App\Http\Controllers\Concerns\ResolvesHouseSubscription;
 use App\Http\Requests\IndexRenewalRequest;
 use App\Http\Requests\RenewalCheckoutRequest;
-use App\Models\Subscription;
 use App\Models\SubscriptionRenewal;
 use App\Services\RenewalService;
 use Illuminate\Http\JsonResponse;
@@ -15,7 +15,7 @@ use Illuminate\Http\JsonResponse;
 class RenewalController extends Controller
 {
     use FormatsOrderPayloads, FormatsRenewalPayloads;
-    use ResolvesActiveHouse;
+    use ResolvesActiveHouse, ResolvesHouseSubscription;
 
     public function index(IndexRenewalRequest $request, RenewalService $renewals): JsonResponse
     {
@@ -72,12 +72,5 @@ class RenewalController extends Controller
         );
 
         return response()->json(['order' => $this->orderPayload($order)], 201);
-    }
-
-    private function findHouseSubscription(int $subscriptionId): Subscription
-    {
-        return Subscription::query()
-            ->whereKey($subscriptionId)
-            ->firstOrFail();
     }
 }

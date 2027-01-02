@@ -96,33 +96,18 @@ class RenewalService
     public function renewalSummary(Subscription $subscription, int $durationDays): array
     {
         $status = $subscription->statusEnum();
-        $today = now()->startOfDay();
-        $durationDays = max(1, $durationDays);
-        $endDate = $subscription->end_date?->copy()->startOfDay();
-        $isActiveWindow = $status->grantsAccess()
-            && $endDate !== null
-            && $today->lessThanOrEqualTo($endDate);
-
-        if ($isActiveWindow) {
-            $mode = 'extension';
-            $start = $endDate->copy()->addDay()->startOfDay();
-        } else {
-            $mode = 'restart';
-            $start = $today->copy();
-        }
-
-        $end = $start->copy()->addDays($durationDays - 1);
+        $period = $subscription->renewalPeriod($durationDays);
 
         return [
             'subscription_id' => $subscription->getKey(),
-            'mode' => $mode,
+            'mode' => $period['mode'],
             'current_status' => $status->value,
             'current_status_label' => $status->label(),
             'current_start_date' => $subscription->start_date?->format('Y-m-d'),
             'current_end_date' => $subscription->end_date?->format('Y-m-d'),
-            'estimated_start_date' => $start->toDateString(),
-            'estimated_end_date' => $end->toDateString(),
-            'starts_on_approval' => $mode === 'restart',
+            'estimated_start_date' => $period['start']->toDateString(),
+            'estimated_end_date' => $period['end']->toDateString(),
+            'starts_on_approval' => $period['mode'] === 'restart',
             'remaining_days' => $subscription->remainingDays(),
         ];
     }
