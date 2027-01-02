@@ -76,7 +76,8 @@ export default function ProfilePage() {
   const router = useRouter();
   const profileForm = useForm<ProfileFormValues>({
     resolver: zodResolver(profileSchema),
-    defaultValues: { name: "", email: "" },
+    defaultValues: { name: "", email: "", phone: "" },
+    mode: "onChange",
   });
   const resetProfileForm = profileForm.reset;
   const passwordForm = useForm<ProfilePasswordFormValues>({
@@ -115,7 +116,11 @@ export default function ProfilePage() {
       .then((data) => {
         if (!active) return;
         setProfile(data);
-        resetProfileForm({ name: data.name, email: data.email });
+        resetProfileForm({
+          name: data.name,
+          email: data.email,
+          phone: data.phone ?? "",
+        });
         setLoadState("ready");
       })
       .catch((error: unknown) => {
@@ -259,7 +264,11 @@ export default function ProfilePage() {
       const updated = await updateProfile(values);
       setProfile(updated);
       updateSessionCache({ name: updated.name, email: updated.email });
-      profileForm.reset({ name: updated.name, email: updated.email });
+      profileForm.reset({
+        name: updated.name,
+        email: updated.email,
+        phone: updated.phone ?? "",
+      });
       setProfileSuccess("Your profile has been updated.");
     } catch (error) {
       if (error instanceof AuthError) {
@@ -270,10 +279,12 @@ export default function ProfilePage() {
 
         const nameError = error.fieldErrors.name?.[0];
         const emailError = error.fieldErrors.email?.[0];
+        const phoneError = error.fieldErrors.phone?.[0];
         if (nameError) profileForm.setError("name", { message: nameError });
         if (emailError) profileForm.setError("email", { message: emailError });
+        if (phoneError) profileForm.setError("phone", { message: phoneError });
 
-        if (!nameError && !emailError) {
+        if (!nameError && !emailError && !phoneError) {
           setProfileError(error.message);
         }
       } else {
@@ -624,7 +635,7 @@ export default function ProfilePage() {
                 Personal information
               </h2>
               <p className="mt-0.5 text-[0.9231rem] text-zinc-500 dark:text-zinc-400">
-                Update the name and email for your account.
+                Update the name, email and phone number for your account.
               </p>
             </div>
           </div>
@@ -670,6 +681,48 @@ export default function ProfilePage() {
                 id="profile-email-error"
                 message={profileForm.formState.errors.email?.message}
               />
+            </div>
+
+            <div>
+              <Label htmlFor="profile-phone">
+                Phone number
+              </Label>
+              <Input
+                id="profile-phone"
+                type="number"
+                inputMode="numeric"
+                autoComplete="tel"
+                max={99999999999}
+                required
+                step={1}
+                placeholder="017XXXXXXXX"
+                invalid={Boolean(profileForm.formState.errors.phone)}
+                aria-describedby={
+                  profileForm.formState.errors.phone
+                    ? "profile-phone-help profile-phone-error"
+                    : "profile-phone-help"
+                }
+                {...profileForm.register("phone", {
+                  onChange: (event: ChangeEvent<HTMLInputElement>) => {
+                    const value = event.currentTarget.value.slice(0, 11);
+                    event.currentTarget.value = value;
+                    profileForm.setValue("phone", value, {
+                      shouldDirty: true,
+                      shouldValidate: true,
+                    });
+                  },
+                })}
+              />
+              <FieldError
+                id="profile-phone-error"
+                message={profileForm.formState.errors.phone?.message}
+              />
+              <p
+                id="profile-phone-help"
+                className="mt-1.5 text-[0.9231rem] text-zinc-500 dark:text-zinc-400"
+              >
+                Enter exactly 11 digits starting with 01. This number can also be used to sign in.
+              </p>
             </div>
           </div>
 

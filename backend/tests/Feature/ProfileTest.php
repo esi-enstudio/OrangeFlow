@@ -70,6 +70,7 @@ class ProfileTest extends TestCase
         $this->patchJson('/api/profile', [
             'name' => 'New Admin Name',
             'email' => 'new-admin@example.test',
+            'phone' => '01712345678',
         ])
             ->assertOk()
             ->assertJsonPath('user.name', 'New Admin Name')
@@ -82,14 +83,106 @@ class ProfileTest extends TestCase
         ]);
     }
 
-    public function test_profile_update_can_keep_own_email(): void
+    public function test_user_can_update_their_phone_number(): void
+    {
+        $admin = $this->admin(['phone' => '01700000000']);
+        $this->actingAs($admin);
+
+        $this->patchJson('/api/profile', [
+            'name' => 'Super Admin',
+            'email' => 'admin@example.test',
+            'phone' => '01812345678',
+        ])
+            ->assertOk()
+            ->assertJsonPath('user.phone', '01812345678');
+
+        $this->assertDatabaseHas('users', [
+            'id' => $admin->id,
+            'phone' => '01812345678',
+        ]);
+    }
+
+    public function test_profile_phone_must_be_unique_and_match_the_login_format(): void
+    {
+        $admin = $this->admin();
+        User::factory()->create(['phone' => '01712345678']);
+        $this->actingAs($admin);
+
+        $this->patchJson('/api/profile', [
+            'name' => 'Super Admin',
+            'email' => 'admin@example.test',
+            'phone' => '01712345678',
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['phone']);
+
+        foreach (['0171234567', '017123456789', '02712345678'] as $phone) {
+            $this->patchJson('/api/profile', [
+                'name' => 'Super Admin',
+                'email' => 'admin@example.test',
+                'phone' => $phone,
+            ])
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors(['phone']);
+        }
+    }
+
+    public function test_profile_phone_is_required(): void
     {
         $admin = $this->admin();
         $this->actingAs($admin);
 
         $this->patchJson('/api/profile', [
+            'name' => 'Super Admin',
+            'email' => 'admin@example.test',
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['phone']);
+
+        $this->patchJson('/api/profile', [
+            'name' => 'Super Admin',
+            'email' => 'admin@example.test',
+            'phone' => '',
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['phone']);
+    }
+
+    public function test_profile_phone_change_invalidates_a_pending_login_otp(): void
+    {
+        $admin = $this->admin();
+        Mail::fake();
+
+        $login = $this->postJson('/api/auth/login', [
+            'email' => 'admin@example.test',
+            'password' => 'Correct-Horse-Battery-2',
+        ])->assertAccepted();
+
+        $mail = Mail::queued(LoginOtpMail::class)->first();
+        $this->assertNotNull($mail);
+        $this->actingAs($admin)->patchJson('/api/profile', [
+            'name' => 'Super Admin',
+            'email' => 'admin@example.test',
+            'phone' => '01712345678',
+        ])->assertOk();
+
+        $this->postJson('/api/auth/login/verify', [
+            'challenge_id' => $login->json('challenge_id'),
+            'code' => $mail->code,
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['code']);
+    }
+
+    public function test_profile_update_can_keep_own_email(): void
+    {
+        $admin = $this->admin(['phone' => '01712345678']);
+        $this->actingAs($admin);
+
+        $this->patchJson('/api/profile', [
             'name' => 'Admin Renamed',
             'email' => 'admin@example.test',
+            'phone' => '01712345678',
         ])
             ->assertOk()
             ->assertJsonPath('user.name', 'Admin Renamed');
@@ -101,11 +194,19 @@ class ProfileTest extends TestCase
         User::factory()->create(['email' => 'taken@example.test']);
         $this->actingAs($admin);
 
-        $this->patchJson('/api/profile', ['name' => '', 'email' => 'not-an-email'])
+        $this->patchJson('/api/profile', [
+            'name' => '',
+            'email' => 'not-an-email',
+            'phone' => '01712345678',
+        ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['name', 'email']);
 
-        $this->patchJson('/api/profile', ['name' => 'Admin', 'email' => 'taken@example.test'])
+        $this->patchJson('/api/profile', [
+            'name' => 'Admin',
+            'email' => 'taken@example.test',
+            'phone' => '01712345678',
+        ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['email']);
     }
@@ -118,6 +219,7 @@ class ProfileTest extends TestCase
         $this->patchJson('/api/profile', [
             'name' => 'Admin',
             'email' => 'admin@example.test',
+            'phone' => '01712345678',
             'role' => 'member',
             'password' => 'Hacked-Password-99',
         ])

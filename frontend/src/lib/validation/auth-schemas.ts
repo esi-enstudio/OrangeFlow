@@ -47,6 +47,10 @@ export const resetPasswordSchema = z
 export const profileSchema = z.object({
   name: z.string().trim().min(1, "Please enter your name."),
   email: emailSchema,
+  phone: z
+    .string()
+    .min(1, "Phone number is required.")
+    .regex(/^01[0-9]{9}$/, "Enter an 11-digit phone number starting with 01."),
 });
 
 export const profilePasswordSchema = z

@@ -165,6 +165,7 @@ class AvatarTest extends TestCase
         $this->patchJson('/api/profile', [
             'name' => 'Admin',
             'email' => 'admin@example.test',
+            'phone' => '01712345678',
             'avatar_path' => 'user/avatar/evil.webp',
         ])->assertOk();
 

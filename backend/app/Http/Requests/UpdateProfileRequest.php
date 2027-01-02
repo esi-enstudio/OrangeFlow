@@ -26,6 +26,13 @@ class UpdateProfileRequest extends FormRequest
                 'max:255',
                 Rule::unique('users', 'email')->ignore($this->user()?->id),
             ],
+            'phone' => [
+                'required',
+                'string',
+                'size:11',
+                'regex:/^01[0-9]{9}$/',
+                Rule::unique('users', 'phone')->ignore($this->user()?->id),
+            ],
         ];
     }
 }

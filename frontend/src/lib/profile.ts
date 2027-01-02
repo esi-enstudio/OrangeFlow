@@ -4,6 +4,7 @@ export interface Profile {
   id: number;
   name: string;
   email: string;
+  phone: string | null;
   role: string;
   roles: string[];
   avatarUrl: string | null;
@@ -25,6 +26,7 @@ function parseProfile(body: unknown): Profile {
     typeof user.id !== "number" ||
     typeof user.name !== "string" ||
     typeof user.email !== "string" ||
+    (user.phone !== null && typeof user.phone !== "string") ||
     typeof user.role !== "string" ||
     typeof user.created_at !== "string" ||
     !Array.isArray(roles) ||
@@ -37,6 +39,7 @@ function parseProfile(body: unknown): Profile {
     id: user.id,
     name: user.name,
     email: user.email,
+    phone: user.phone,
     role: user.role,
     roles,
     avatarUrl: typeof user.avatar_url === "string" ? user.avatar_url : null,
@@ -51,6 +54,7 @@ export async function getProfile(): Promise<Profile> {
 export async function updateProfile(input: {
   name: string;
   email: string;
+  phone: string;
 }): Promise<Profile> {
   const token = await csrfToken();
 

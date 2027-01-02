@@ -34,11 +34,10 @@ class ProfileController extends Controller
         /** @var User $user */
         $user = $request->user();
         $user->fill($request->validated());
-        $emailChanged = $user->isDirty('email');
+        $loginIdentifierChanged = $user->isDirty(['email', 'phone']);
         $user->save();
 
-        if ($emailChanged) {
-            // Any pending code was sent to the previous address.
+        if ($loginIdentifierChanged) {
             $this->otp->invalidateForUser($user);
         }
 
@@ -95,6 +94,7 @@ class ProfileController extends Controller
                 'id' => $user->id,
                 'name' => $user->name,
                 'email' => $user->email,
+                'phone' => $user->phone,
                 'role' => $user->legacy_role,
                 'roles' => $user->rolesForActiveHouse(),
                 'avatar_url' => $user->avatarUrl(),
