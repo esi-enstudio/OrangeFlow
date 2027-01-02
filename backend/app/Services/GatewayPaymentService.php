@@ -18,9 +18,7 @@ use App\Models\SubscriptionOrder;
 use App\Models\SubscriptionRenewal;
 use App\Models\User;
 use App\Support\Gateways\GatewayChargeResult;
-use App\Support\Gateways\GatewayVerificationResult;
 use App\Support\Money;
-use Closure;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -555,7 +553,7 @@ class GatewayPaymentService
         });
 
         if (! $result['already']) {
-            $this->approvals->finalize($house, $result['payment'], $result['order_number']);
+            $this->approvals->finalize($result['payment']);
         }
 
         return $result;

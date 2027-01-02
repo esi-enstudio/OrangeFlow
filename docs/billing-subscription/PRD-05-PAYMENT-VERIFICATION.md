@@ -1,6 +1,6 @@
 # PRD 05 — Payment Verification
 
-Status: Implemented (backend APIs, verification service, audit/notifications/events, Super Admin dashboard UI, tests).
+Status: Implemented and reviewed (backend APIs, verification service, audit/notifications/events, Super Admin dashboard UI, PHPUnit tests, Playwright coverage).
 
 Related: [Master PRD](PRD-00-MASTER.md) · [PRD 04 — Manual Payment System](PRD-04-MANUAL-PAYMENT-SYSTEM.md) · [PRD 03 — Subscription Order Management](PRD-03-SUBSCRIPTION-ORDER-MANAGEMENT.md)
 
@@ -10,10 +10,9 @@ Give the Platform Super Admin a centralized, auditable manual payment verificati
 
 - Show a payment verification dashboard with totals and collected amount.
 - Let the Super Admin inspect House, Order, Payment Method, sender/transaction details, and the private payment proof screenshot.
-- Approve a pending payment: payment becomes `approved`, order becomes `paid`, audit rows are written, and the House Admin is notified.
+- Approve a pending payment: payment becomes `approved`, order becomes `paid`, subscription activation and invoice generation run inside the approval transaction, audit rows are written, and the House Admin is notified.
 - Reject a pending payment with a required rejection reason.
 - Prevent duplicate decisions, amount mismatches, concurrent decisions, and any edit/delete of verified payments.
-- Keep subscription activation and invoice generation as explicit post-approval trigger points for later phases.
 
 Phase 05 scope is Super Admin verification only. No House approval route exists.
 
@@ -43,10 +42,9 @@ Phase 05 scope is Super Admin verification only. No House approval route exists.
 
 ### Out of scope (later phases)
 
-- Subscription activation/entitlement writing and invoice generation services (Phase 05 dispatches `PaymentApproved` as the trigger/hook; listeners are added later).
-- Payment resubmission after rejection (order stays `payment_submitted` in Phase 05).
+- Subscription activation and invoice generation were implemented in later phases and now run inside `PaymentApprovalService::approve()`; `PaymentApproved` remains a post-commit integration event for later listeners.
+- Payment resubmission after rejection (order stays `payment_submitted` for normal orders; plan-change orders mark the linked change rejected).
 - Refunds, chargebacks, partial payments, automated verification, gateway webhooks.
-- Email/SMS/push delivery of notifications (database notification channel only).
 - Multi-Super-Admin assignment/claiming of verification queue.
 
 ## 3. Dependencies from PRD-03 / PRD-04
@@ -109,10 +107,11 @@ Allowed transitions remain `pending_verification → approved | rejected`. No ot
    - verify payment `amount` and `currency` equal the order `total_amount` and `currency` using `Money::compare`; mismatch returns `409` `Payment amount does not match the order total.`;
    - transition the order to `paid` via `SubscriptionOrderService::markPaid()` (adds `subscription_order.paid` audit; invalid order status returns `409`, e.g. cancelled/expired order);
    - set payment `status = approved`, `verified_by = actor`, `verified_at = now()`, `rejection_reason = null`;
+   - activate subscription or apply an approved plan change, and generate the invoice inside the same transaction;
+   - send the `payment.approved` notification to active House members through `NotificationService` (database + mail with dedupe/delivery tracking);
    - write `payment.approved` audit row with reviewer, timestamp, previous/new status, rejection reason null, order number, amount, currency, transaction ID, House/order/method IDs.
 4. After commit:
-   - dispatch `App\Events\PaymentApproved` (subscription activation and invoice generation hooks for later phases);
-   - send `PaymentApprovedNotification` via `database` channel to all active House members of the payment's House.
+   - dispatch `App\Events\PaymentApproved` for later-phase listeners.
 
 ### Rejection flow (`PaymentVerificationService::reject`)
 
@@ -120,9 +119,11 @@ Allowed transitions remain `pending_verification → approved | rejected`. No ot
 2. Inside `DB::transaction`:
    - lock payment row; reject `409` if not `pending_verification`;
    - set `status = rejected`, `verified_by = actor`, `verified_at = now()`, `rejection_reason = trimmed reason`;
+   - lock the linked order; reject a linked plan change when the order is a plan-change order;
+   - send the `payment.rejected` notification to active House members through `NotificationService` (includes order number and rejection reason);
    - write `payment.rejected` audit row with reviewer, timestamp, previous/new status, rejection reason, transaction/amount/order metadata.
 3. After commit dispatch `App\Events\PaymentRejected`.
-4. Order status is not changed by rejection in Phase 05 (remains `payment_submitted`; resubmission policy is deferred). No approval notification is sent.
+4. For normal orders the order status stays `payment_submitted` (resubmission policy is deferred). No approval notification is sent.
 
 ### Concurrency and duplicate prevention
 
@@ -214,10 +215,10 @@ Audit rows never include proof paths, secrets, or file contents.
 
 ## 8. Notifications and trigger events
 
-- `App\Notifications\PaymentApprovedNotification` (database channel) is sent to active House members after approval. Payload: `type = payment.approved`, `payment_id`, `order_id`, `order_number`, `amount`, `currency`, `transaction_id`, `approved_at`, `message`. Stored in `notifications`.
+- Approval and rejection notifications are sent through `NotificationService` (`AutomatedBillingNotification`, database + mail, dedupe-tracked in `notification_deliveries`) to active House members. The approval payload includes `type = payment.approved`, `title`, `message`, `payment_id`, `order_id`, `order_number`, `amount`, `currency`, `transaction_id`, `approved_at`, `action_url`. The rejection payload includes `type = payment.rejected`, `order_id`, `order_number`, `rejection_reason`, `action_url`.
+- The earlier separate `PaymentApprovedNotification` class was removed during review because it sent a second duplicate approval notification to the same members.
 - `App\Events\PaymentApproved` is dispatched after commit with the approved `PaymentSubmission`. Later phases attach listeners for Subscription Activation Service and Invoice Generation.
 - `App\Events\PaymentRejected` is dispatched after commit with the rejected `PaymentSubmission`.
-- No notification is sent on rejection in Phase 05.
 
 ## 9. Authorization matrix
 
@@ -241,7 +242,7 @@ Audit rows never include proof paths, secrets, or file contents.
 | Dashboard counters and collected amount | `/api/admin/payments/summary`; collected sum only `approved` amounts via decimal string normalization |
 | Payment detail shows all review data | Admin payment payload with `house`, full `order`, `payment_method_snapshot`, sender, transaction ID, amount, payment date, note, proof URL, submitter |
 | Only authorized Super Admin can approve/reject | `EnsureSuperAdmin` + Form Request authorization; guest `401`, non-admin `403`; House approval route absent (`404`) |
-| Approve updates payment/order/subscription trigger/invoice trigger/audit/notification | Transaction sets payment `approved`, order `paid` via service, writes `payment.approved` + `subscription_order.paid`, dispatches `PaymentApproved` (activation/invoice hook), sends notification |
+| Approve updates payment/order/subscription trigger/invoice trigger/audit/notification | Transaction sets payment `approved`, order `paid` via service, activates subscription or applies plan change, generates invoice, writes `payment.approved` + `subscription_order.paid`, sends one deduped notification through `NotificationService`, dispatches `PaymentApproved` after commit |
 | Duplicate approval prevented | Row lock + status re-check inside transaction; terminal payments return `409` |
 | Concurrent approval prevented | `lockForUpdate()` on payment (and order) inside one DB transaction |
 | Amount mismatch blocks approval | `Money::compare` against authoritative order total + currency check; `409`, no status changes |
@@ -250,7 +251,7 @@ Audit rows never include proof paths, secrets, or file contents.
 | Verified payment cannot be silently edited/deleted | Model terminal-status guard + immutable fields + deleting guard; no admin edit/delete routes |
 | Payment proof stays private | Stored on private disk; streamed only through House/Admin proof endpoints; public disk never used |
 | Rejection reason visible to House | House payment payload includes `rejection_reason`, `verified_by`, `verified_at`; House payments page displays it |
-| Subscription/invoice not implemented early | No subscription/invoice tables; `PaymentApproved` event is the integration point |
+| Subscription/invoice triggered on approval | `SubscriptionService::activateFromPaidOrder()` / `applyApprovedPlanChange()` and `InvoiceService::generateForApprovedPayment()` run inside the approval transaction; `PaymentApproved` remains the post-commit integration event |
 
 ## 11. Frontend
 
@@ -286,10 +287,28 @@ New feature suite: `backend/tests/Feature/PaymentVerificationTest.php` (5 tests)
 
 Existing Phase 03/04 suites continue to pass; full backend suite passes.
 
+Review fixes (PRD-05 review):
+
+- Removed the duplicate approval notification path (`PaymentApprovedNotification`) and kept the single deduped `NotificationService` notification (database + mail). The approval notification now also carries amount, currency, transaction ID, and approval timestamp.
+- Removed dead duplicate `notifyHouseAdmins()` code and unused imports from `PaymentVerificationService`.
+- Removed the redundant pre-transaction payment lock in `PaymentVerificationService::approve()`; `PaymentApprovalService::approve()` locks inside the transaction.
+- Rejection notification now uses the real order number and includes `order_number` in its payload.
+- Approval tests assert one approval notification only (no duplicate) and rejection tests assert reason/order number in the House notification.
+
+Browser coverage: `frontend/e2e/payment-verification.spec.ts` (uses shared helpers in `frontend/e2e/support/api.ts` and fixture `frontend/e2e/fixtures/payment-proof.png`). It runs the Super Admin `/admin/payments` flow: dashboard summary cards, pending queue review, House/Order/Payment method details, private screenshot viewer, approval (verified-by, paid order, subscription/invoice side effects visible through admin APIs, duplicate approve `409`), required rejection reason validation, rejection with reason preserved, House history showing rejected/order submitted, and duplicate reject/approve `409`. Requires the four `E2E_*` account variables and a House Admin account with no unresolved order; skips when credentials are absent.
+
+Verification run:
+
+- `docker compose exec -T app php artisan test` → 265 passed (3648 assertions); focused `PaymentVerificationTest`, `GatewayCheckoutFlowTest`, `AutoRenewalTest` → 12 passed (546 assertions).
+- `php backend/vendor/bin/pint --dirty --format agent` on changed backend files → clean.
+- `cd frontend && npm run lint` → passed.
+- `cd frontend && npm run build` → passed.
+- `cd frontend && npx playwright test e2e/payment-verification.spec.ts` with temporary local Super Admin/House Admin accounts → 1 passed. Temporary accounts and E2E data were removed after the run.
+
 ## 13. Future-phase hooks
 
-- **Subscription activation:** implemented in Phase 06 synchronously inside the approval transaction (`SubscriptionService::activateFromPaidOrder()`) for atomicity; `PaymentApproved` remains a post-commit event for later listeners.
-- **Invoices/receipts:** listen to `PaymentApproved` and read immutable payment/order rows and snapshots; never recompute historical amounts from current plans/methods.
-- **Rejection resubmission:** define controlled resubmission policy (likely cancel/reopen order via existing transitions) and House notification for rejection if required.
-- **Notification UI:** expose House notifications (read/unread) from the `notifications` table when a notification center is built.
+- **Subscription activation:** implemented synchronously inside the approval transaction (`SubscriptionService::activateFromPaidOrder()` / `applyApprovedPlanChange()`) for atomicity; `PaymentApproved` remains a post-commit event for later listeners.
+- **Invoices/receipts:** generated inside the approval transaction from immutable payment/order rows and snapshots; never recompute historical amounts from current plans/methods.
+- **Rejection resubmission:** define controlled resubmission policy (likely cancel/reopen order via existing transitions) if required.
+- **Notification UI:** House notification API/UI already expose read/unread notifications from the `notifications` table; approval/rejection events use the same `NotificationService` path.
 - **Reporting:** extend `/api/admin/payments/summary` or add dedicated reports across Houses and date ranges using approved payments only.

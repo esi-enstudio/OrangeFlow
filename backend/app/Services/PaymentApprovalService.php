@@ -9,10 +9,8 @@ use App\Models\House;
 use App\Models\PaymentSubmission;
 use App\Models\SubscriptionOrder;
 use App\Models\User;
-use App\Notifications\PaymentApprovedNotification;
 use App\Support\Money;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Notification;
 
 /**
  * Unified payment approval used by both manual Super Admin verification and
@@ -118,6 +116,10 @@ class PaymentApprovalService
                     'payment_id' => $lockedPayment->getKey(),
                     'order_id' => $paidOrder->getKey(),
                     'order_number' => $paidOrder->order_number,
+                    'amount' => $lockedPayment->amount,
+                    'currency' => $lockedPayment->currency,
+                    'transaction_id' => $lockedPayment->transaction_id,
+                    'approved_at' => $verifiedAt->toIso8601String(),
                     'action_url' => rtrim((string) config('app.url'), '/').'/billing/payments',
                 ],
                 'payment.approved:'.$lockedPayment->getKey(),
@@ -133,19 +135,9 @@ class PaymentApprovalService
     /**
      * Run post-commit effects for an approved payment.
      */
-    public function finalize(House $house, PaymentSubmission $payment, string $orderNumber): void
+    public function finalize(PaymentSubmission $payment): void
     {
         PaymentApproved::dispatch($payment);
-
-        $members = $house->members()
-            ->where('users.is_active', true)
-            ->get();
-
-        if ($members->isEmpty()) {
-            return;
-        }
-
-        Notification::send($members, new PaymentApprovedNotification($payment, $orderNumber));
     }
 
     private function status(PaymentSubmission $payment): PaymentStatus

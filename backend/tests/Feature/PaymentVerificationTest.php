@@ -12,7 +12,6 @@ use App\Models\PaymentSubmission;
 use App\Models\Scopes\HouseScope;
 use App\Models\SubscriptionOrder;
 use App\Models\User;
-use App\Notifications\PaymentApprovedNotification;
 use App\Services\SubscriptionOrderService;
 use Closure;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -282,13 +281,18 @@ class PaymentVerificationTest extends TestCase
         );
         Event::assertNotDispatched(PaymentRejected::class);
 
-        $notifications = $admin->notifications()
-            ->where('type', PaymentApprovedNotification::class)
-            ->get();
-        $this->assertCount(1, $notifications);
-        $this->assertSame($paymentId, (int) $notifications->first()->data['payment_id']);
-        $this->assertSame($orderNumber, $notifications->first()->data['order_number']);
-        $this->assertSame('1000.00', $notifications->first()->data['amount']);
+        $allNotifications = $admin->notifications()->get();
+        $approvalNotifications = $allNotifications->filter(
+            fn ($notification): bool => ($notification->data['type'] ?? null) === 'payment.approved',
+        );
+        $this->assertCount(1, $approvalNotifications);
+        $approvalData = $approvalNotifications->first()->data;
+        $this->assertSame($paymentId, (int) $approvalData['payment_id']);
+        $this->assertSame($orderNumber, $approvalData['order_number']);
+        $this->assertSame('1000.00', $approvalData['amount']);
+        $this->assertSame('BDT', $approvalData['currency']);
+        $this->assertSame('payment.approved', $approvalData['type']);
+        $this->assertDatabaseHas('notification_deliveries', ['notification_type' => 'payment.approved']);
 
         $this->actingAs($superAdmin)
             ->postJson("/api/admin/payments/{$paymentId}/approve")
@@ -409,6 +413,12 @@ class PaymentVerificationTest extends TestCase
         );
         Event::assertNotDispatched(PaymentApproved::class);
         $this->assertDatabaseCount('notifications', 2);
+        $rejectedNotification = $admin->notifications()->get()->first(
+            fn ($notification): bool => ($notification->data['type'] ?? null) === 'payment.rejected',
+        );
+        $this->assertNotNull($rejectedNotification);
+        $this->assertSame('Transaction reference is invalid', $rejectedNotification->data['rejection_reason']);
+        $this->assertIsString($rejectedNotification->data['order_number'] ?? null);
 
         $this->actingAs($superAdmin)
             ->postJson("/api/admin/payments/{$paymentId}/reject", ['rejection_reason' => 'Again'])

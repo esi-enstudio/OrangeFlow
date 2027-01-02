@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Enums\PaymentStatus;
-use App\Events\PaymentApproved;
 use App\Events\PaymentRejected;
 use App\Exceptions\PaymentVerificationException;
 use App\Models\House;
@@ -12,11 +11,8 @@ use App\Models\Scopes\HouseScope;
 use App\Models\SubscriptionOrder;
 use App\Models\SubscriptionPlanChange;
 use App\Models\User;
-use App\Notifications\PaymentApprovedNotification;
-use App\Support\Money;
 use Closure;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Notification;
 
 class PaymentVerificationService
 {
@@ -32,12 +28,14 @@ class PaymentVerificationService
 
         /** @var array{payment: PaymentSubmission, order_number: string} $result */
         $result = $this->inHouseContext($house, function () use ($paymentId, $actor): array {
-            $payment = $this->lockPayment($paymentId);
+            $payment = PaymentSubmission::query()
+                ->whereKey($paymentId)
+                ->firstOrFail();
 
             return $this->approvals->approve($payment, $actor, 'manual');
         });
 
-        $this->approvals->finalize($house, $result['payment'], $result['order_number']);
+        $this->approvals->finalize($result['payment']);
 
         return $result['payment'];
     }
@@ -103,12 +101,13 @@ class PaymentVerificationService
                     $house,
                     'payment.rejected',
                     'Payment rejected',
-                    "Payment for order {$payment->subscription_order_id} was rejected: {$reason}",
+                    "Payment for order {$order->order_number} was rejected: {$reason}",
                     [
                         'entity_type' => 'payment',
                         'entity_id' => $payment->getKey(),
                         'payment_id' => $payment->getKey(),
                         'order_id' => $payment->subscription_order_id,
+                        'order_number' => $order->order_number,
                         'rejection_reason' => $reason,
                         'action_url' => rtrim((string) config('app.url'), '/').'/billing/payments',
                     ],
@@ -153,19 +152,6 @@ class PaymentVerificationService
         return $payment->status instanceof PaymentStatus
             ? $payment->status
             : PaymentStatus::from((string) $payment->status);
-    }
-
-    private function notifyHouseAdmins(House $house, PaymentSubmission $payment, string $orderNumber): void
-    {
-        $members = $house->members()
-            ->where('users.is_active', true)
-            ->get();
-
-        if ($members->isEmpty()) {
-            return;
-        }
-
-        Notification::send($members, new PaymentApprovedNotification($payment, $orderNumber));
     }
 
     /**
