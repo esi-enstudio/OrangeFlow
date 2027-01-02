@@ -8,13 +8,13 @@ use App\Models\House;
 use App\Models\Scopes\HouseScope;
 use App\Models\SubscriptionOrder;
 use App\Models\User;
-use Closure;
 use Illuminate\Support\Facades\DB;
 
 class SubscriptionOrderService
 {
     public function __construct(
         private readonly AuditLogService $auditLog,
+        private readonly HouseContextRunner $context,
     ) {}
 
     /**
@@ -26,7 +26,10 @@ class SubscriptionOrderService
     public function expireOverdueOrders(?House $house = null): int
     {
         if ($house !== null) {
-            return $this->expireForHouse($house);
+            return $this->context->run(
+                $house,
+                fn (): int => $this->expireForHouse($house),
+            );
         }
 
         $houseIds = SubscriptionOrder::query()
@@ -46,7 +49,7 @@ class SubscriptionOrderService
                 continue;
             }
 
-            $expired += $this->inHouseContext(
+            $expired += $this->context->run(
                 $overdueHouse,
                 fn (): int => $this->expireForHouse($overdueHouse),
             );
@@ -118,7 +121,10 @@ class SubscriptionOrderService
 
             if (
                 $locked->status === SubscriptionOrderStatus::PendingPayment
-                && $target !== SubscriptionOrderStatus::Expired
+                && in_array($target, [
+                    SubscriptionOrderStatus::PaymentSubmitted,
+                    SubscriptionOrderStatus::Cancelled,
+                ], true)
                 && $locked->isOverdue()
             ) {
                 $this->applyTransition(
@@ -146,7 +152,9 @@ class SubscriptionOrderService
         });
 
         if ($result === null) {
-            throw InvalidOrderStatusTransitionException::expiredPayment();
+            throw $target === SubscriptionOrderStatus::Cancelled
+                ? InvalidOrderStatusTransitionException::expiredCancellation()
+                : InvalidOrderStatusTransitionException::expiredPayment();
         }
 
         return $result;
@@ -209,39 +217,5 @@ class SubscriptionOrderService
         );
 
         return $order;
-    }
-
-    /**
-     * @template T
-     *
-     * @param  Closure(): T  $callback
-     * @return T
-     */
-    private function inHouseContext(House $house, Closure $callback): mixed
-    {
-        if (
-            tenancy()->initialized
-            && (string) tenant()->getTenantKey() === (string) $house->getKey()
-        ) {
-            return $callback();
-        }
-
-        $previousHouse = tenancy()->initialized ? tenant() : null;
-
-        if ($previousHouse !== null) {
-            tenancy()->end();
-        }
-
-        tenancy()->initialize($house);
-
-        try {
-            return $callback();
-        } finally {
-            tenancy()->end();
-
-            if ($previousHouse instanceof House) {
-                tenancy()->initialize($previousHouse);
-            }
-        }
     }
 }

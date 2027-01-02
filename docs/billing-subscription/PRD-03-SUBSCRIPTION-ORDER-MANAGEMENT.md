@@ -66,7 +66,7 @@ Migration:
   - adds `expires_at` timestamp nullable after `total_amount`;
   - adds index `(status, expires_at)`;
   - converts existing `pending` rows to `pending_payment` and backfills `expires_at` for unresolved rows (`created_at + order expiry hours`);
-  - rollback converts `pending_payment` back to `pending` and drops the column/index.
+  - rollback converts `pending_payment` and `payment_submitted` back to `pending` and drops the column/index.
 
 Phase 02 migration `2027_01_01_050855_create_subscription_orders_table.php` now defaults `status` to `pending_payment` for fresh installs.
 
@@ -90,9 +90,9 @@ Model guard (`App\Models\SubscriptionOrder`):
 - Creating fills `status = pending_payment` and `expires_at` when omitted.
 - Updating throws `LogicException` if:
   - the stored/original status is terminal (`paid`, `cancelled`, `expired`);
-  - any immutable field is dirty: `order_number`, `house_id`, `user_id`, `plan_id`, `plan_price_id`, `coupon_id`, `billing_cycle`, `duration_days`, `currency`, `plan_price`, `plan_discount`, `subtotal`, `coupon_code`, `coupon_discount`, `tax_amount`, `total_amount`, `expires_at`, `plan_snapshot`, `pricing_snapshot`.
+  - any immutable field is dirty: `order_number`, `house_id`, `user_id`, `plan_id`, `plan_price_id`, `coupon_id`, `order_type`, `renewal_subscription_id`, `plan_change_id`, `billing_cycle`, `duration_days`, `currency`, `plan_price`, `plan_discount`, `subtotal`, `coupon_code`, `coupon_discount`, `tax_amount`, `total_amount`, `expires_at`, `plan_snapshot`, `pricing_snapshot`, `created_at`.
   - a direct `status` change violates the transition matrix (`canTransitionTo`), even outside the service.
-  - only `status` (through the service) and timestamps may change on editable orders.
+  - only `status` (through the service) and `updated_at` may change on editable orders.
 - Deleting throws `LogicException`; orders are permanent financial records.
 
 ## 5. Order status model & transitions
@@ -122,8 +122,9 @@ Service-enforced rules (`App\Services\SubscriptionOrderService`):
 - **Expiration:** only `pending_payment` orders with `expires_at <= now()` are expired automatically. `payment_submitted` orders are not auto-expired; payment verification must resolve them.
 - **House cancellation (`cancel`):** only `pending_payment` orders may be cancelled by a House Admin. An overdue pending order is expired first and the cancellation request returns `409`. Cancelling an already expired/paid/cancelled order returns `409`.
 - **Payment submission (future Phase 04):** `markPaymentSubmitted()` / `transition(..., PaymentSubmitted)` expires an overdue pending order (persisting the expiry + audit), then throws `InvalidOrderStatusTransitionException` (`409`, `Expired orders cannot accept payment.`). Already-expired orders reject payment submission with the same message.
+- **Cancellation transition:** `transition(..., Cancelled)` on an overdue pending order expires it first (persisting the expiry + audit), then throws `409 Expired orders cannot be cancelled.`. Invalid cancellation transitions from terminal statuses fail without altering the order.
 - **Paid sync (future Phase 04):** `markPaid()` / `transition(..., Paid)` only succeeds from `payment_submitted`; payment service must call this inside its transaction to keep payment and order status synchronized.
-- **Generic transition:** rejects invalid transitions with `409` and `Order status cannot transition from X to Y.`; failed transitions do not alter the order.
+- **Generic transition:** rejects invalid transitions with `409` and `Order status cannot transition from X to Y.`; failed transitions do not alter the order (except the documented overdue expiry guard for payment/cancellation attempts).
 - All transitions lock the order row, save inside a transaction, and write an audit row.
 
 Concurrency:
@@ -216,7 +217,7 @@ Order ordering is newest first (`created_at DESC, id DESC`).
 Same fields as list item plus:
 
 - `plan.features`: frozen list of `{id, name, slug}` from `plan_snapshot`;
-- `plan.limits`: frozen limits map from `plan_snapshot`;
+- `plan.limits`: frozen limits map from `plan_snapshot` (empty limits serialize as `{}`);
 - `plan_snapshot`: exact stored plan snapshot;
 - `pricing_snapshot`: exact stored pricing/cycle/coupon calculation snapshot.
 
@@ -282,14 +283,16 @@ All amounts come from stored order rows/snapshots; current plan prices are never
 
 ## 11. Tests
 
-New feature suite: `backend/tests/Feature/SubscriptionOrderManagementTest.php` (6 tests):
+New feature suite: `backend/tests/Feature/SubscriptionOrderManagementTest.php` (8 tests):
 
 1. House Admin list/view/cancel lifecycle, expiry timestamp, audit event, duplicate allowance after cancellation, history ordering/filtering/pagination, invalid filters, cancelling a non-pending order.
 2. Cross-House `404` isolation, missing permissions `403`, Super Admin `403`, guest `401`.
 3. Overdue order lazy expiry on show, expired cancel rejection, expiry audit, overdue order no longer blocks new checkout, expired status filter.
 4. `orders:expire` command expires overdue orders across multiple Houses, leaves a fresh order pending, writes audit rows.
-5. `pending_payment → payment_submitted → paid` synchronized transitions, unresolved order blocks new checkout, paid order allowed to be followed by new order, amount/snapshot immutability, no deletion, paid terminal guard, audit events.
+5. `pending_payment → payment_submitted → paid` synchronized transitions, unresolved order blocks new checkout, paid order allowed to be followed by new order, amount/snapshot/order-date immutability, no deletion, paid terminal guard, audit events.
 6. Overdue/expired order rejects payment submission, persists expiry, and allows a replacement checkout afterward.
+7. Overdue order cancellation transition persists expiry and reports the cancellation-specific `409` error without writing a cancelled audit row.
+8. Detailed order payload serializes empty plan limits as JSON objects (`{}`) for both `plan.limits` and `plan_snapshot.limits`.
 
 Existing Phase 02 suite `PlanCheckoutTest` was updated to assert `pending_payment`; full backend suite passes.
 

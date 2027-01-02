@@ -50,9 +50,17 @@ trait FormatsOrderPayloads
         ];
 
         if ($detailed) {
+            $limits = $planSnapshot['limits'] ?? [];
+            $snapshot = $planSnapshot;
+
+            if ($limits === []) {
+                $limits = (object) [];
+                $snapshot['limits'] = (object) [];
+            }
+
             $payload['plan']['features'] = $planSnapshot['features'] ?? [];
-            $payload['plan']['limits'] = $planSnapshot['limits'] ?? (object) [];
-            $payload['plan_snapshot'] = $planSnapshot;
+            $payload['plan']['limits'] = $limits;
+            $payload['plan_snapshot'] = $snapshot;
             $payload['pricing_snapshot'] = $order->pricing_snapshot ?? [];
         }
 

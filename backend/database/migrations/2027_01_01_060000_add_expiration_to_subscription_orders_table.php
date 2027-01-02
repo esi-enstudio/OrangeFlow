@@ -52,7 +52,7 @@ return new class extends Migration
     public function down(): void
     {
         DB::table('subscription_orders')
-            ->where('status', 'pending_payment')
+            ->whereIn('status', ['pending_payment', 'payment_submitted'])
             ->update(['status' => 'pending']);
 
         Schema::table('subscription_orders', function (Blueprint $table) {

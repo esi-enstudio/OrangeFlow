@@ -58,7 +58,7 @@ class SubscriptionOrder extends Model
     public const STATUS_EXPIRED = 'expired';
 
     /**
-     * Financial, identity, and snapshot fields that can never change after creation.
+     * Financial, identity, order-date, and snapshot fields that can never change after creation.
      */
     private const array IMMUTABLE_FIELDS = [
         'order_number',
@@ -83,6 +83,7 @@ class SubscriptionOrder extends Model
         'expires_at',
         'plan_snapshot',
         'pricing_snapshot',
+        'created_at',
     ];
 
     protected $attributes = [

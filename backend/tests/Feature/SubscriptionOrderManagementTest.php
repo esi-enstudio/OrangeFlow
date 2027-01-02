@@ -394,6 +394,19 @@ class SubscriptionOrderManagementTest extends TestCase
 
             $order->refresh();
             $this->assertSame('1000.00', $order->total_amount);
+            $originalCreatedAt = $order->created_at?->toIso8601String();
+
+            $order->created_at = $order->created_at?->copy()->subDay();
+
+            try {
+                $order->save();
+                $this->fail('The order date should be immutable.');
+            } catch (LogicException $exception) {
+                $this->assertStringContainsString('immutable', $exception->getMessage());
+            }
+
+            $order->refresh();
+            $this->assertSame($originalCreatedAt, $order->created_at?->toIso8601String());
 
             $order->status = SubscriptionOrderStatus::Paid;
 
@@ -559,11 +572,99 @@ class SubscriptionOrderManagementTest extends TestCase
         });
     }
 
+    public function test_overdue_order_transition_to_cancelled_expires_and_reports_cancellation_error(): void
+    {
+        $this->travelTo(Carbon::parse('2027-06-01 09:00:00'));
+
+        $superAdmin = $this->superAdmin();
+        $house = $this->house('HOUSE-ORD-10', 'Overdue Cancel House');
+        $admin = $this->member();
+        $this->attachHouseAdmin($superAdmin, $house, $admin);
+        $plan = $this->createOrderPlan($superAdmin);
+        $orders = app(SubscriptionOrderService::class);
+
+        $orderId = (int) $this->actingAs($admin)
+            ->withSession(['active_house_id' => $house->getKey()])
+            ->postJson('/api/house/checkout/confirm', [
+                'plan_id' => $plan['id'],
+                'billing_cycle' => 'monthly',
+            ])
+            ->assertCreated()
+            ->json('order.id');
+
+        $this->travelTo(Carbon::parse('2027-06-02 09:00:01'));
+
+        try {
+            $this->withHouseContext($house, function () use ($orders, $orderId, $admin): void {
+                $orders->transition(
+                    SubscriptionOrder::query()->findOrFail($orderId),
+                    SubscriptionOrderStatus::Cancelled,
+                    $admin,
+                );
+            });
+            $this->fail('Overdue orders should not be cancellable.');
+        } catch (InvalidOrderStatusTransitionException $exception) {
+            $this->assertSame('Expired orders cannot be cancelled.', $exception->getMessage());
+        }
+
+        $this->assertDatabaseHas('subscription_orders', [
+            'id' => $orderId,
+            'status' => 'expired',
+        ]);
+        $this->assertDatabaseHas('activity_logs', [
+            'user_id' => null,
+            'event' => 'subscription_order.expired',
+            'auditable_type' => SubscriptionOrder::class,
+            'auditable_id' => $orderId,
+        ]);
+        $this->assertDatabaseMissing('activity_logs', [
+            'event' => 'subscription_order.cancelled',
+            'auditable_type' => SubscriptionOrder::class,
+            'auditable_id' => $orderId,
+        ]);
+    }
+
+    public function test_order_detail_serializes_empty_plan_limits_as_json_objects(): void
+    {
+        $superAdmin = $this->superAdmin();
+        $house = $this->house('HOUSE-ORD-11', 'Empty Limits House');
+        $admin = $this->member();
+        $this->attachHouseAdmin($superAdmin, $house, $admin);
+        $plan = $this->createOrderPlan($superAdmin, []);
+
+        $orderId = (int) $this->actingAs($admin)
+            ->withSession(['active_house_id' => $house->getKey()])
+            ->postJson('/api/house/checkout/confirm', [
+                'plan_id' => $plan['id'],
+                'billing_cycle' => 'monthly',
+            ])
+            ->assertCreated()
+            ->json('order.id');
+
+        $response = $this->actingAs($admin)
+            ->withSession(['active_house_id' => $house->getKey()])
+            ->getJson("/api/house/orders/{$orderId}")
+            ->assertOk();
+
+        $payload = json_decode((string) $response->getContent(), false);
+
+        $this->assertInstanceOf(\stdClass::class, $payload->order->plan->limits);
+        $this->assertSame('{}', json_encode($payload->order->plan->limits));
+        $this->assertInstanceOf(\stdClass::class, $payload->order->plan_snapshot->limits);
+        $this->assertSame('{}', json_encode($payload->order->plan_snapshot->limits));
+    }
+
     /**
+     * @param  array<string, int|null>  $limits
      * @return array<string, mixed>
      */
-    private function createOrderPlan(User $superAdmin): array
-    {
+    private function createOrderPlan(
+        User $superAdmin,
+        array $limits = [
+            'max_employees' => 100,
+            'max_users' => 20,
+        ],
+    ): array {
         $featureId = $this->actingAs($superAdmin)
             ->postJson('/api/admin/features', [
                 'name' => 'Employee Management',
@@ -589,10 +690,7 @@ class SubscriptionOrderManagementTest extends TestCase
                     ],
                 ],
                 'feature_ids' => [$featureId],
-                'limits' => [
-                    'max_employees' => 100,
-                    'max_users' => 20,
-                ],
+                'limits' => $limits,
             ])
             ->assertCreated()
             ->json('plan');
