@@ -139,6 +139,7 @@ export default function AdminUsersPage() {
   const [usersError, setUsersError] = useState("");
   const [pageError, setPageError] = useState("");
   const [pageSuccess, setPageSuccess] = useState("");
+  const [userFormError, setUserFormError] = useState("");
   const [createdUser, setCreatedUser] = useState<AdminUser | null>(null);
   const [editingUser, setEditingUser] = useState<AdminUser | null>(null);
   const [formModalOpen, setFormModalOpen] = useState(false);
@@ -223,6 +224,7 @@ export default function AdminUsersPage() {
   const clearAlerts = () => {
     setPageError("");
     setPageSuccess("");
+    setUserFormError("");
     setCreatedUser(null);
   };
 
@@ -289,6 +291,7 @@ export default function AdminUsersPage() {
     setSelectedRoleId(null);
     setHouseRoles([]);
     setAssignmentError("");
+    setUserFormError("");
     form.clearErrors();
     form.reset(emptyUserForm);
   }, [avatarBusy, form]);
@@ -514,7 +517,7 @@ export default function AdminUsersPage() {
           setAssignmentError(assignmentMessage);
         }
       }
-      setPageError(
+      setUserFormError(
         getErrorMessage(
           error,
           target ? "Unable to update this user." : "Unable to create this user.",
@@ -1041,6 +1044,7 @@ export default function AdminUsersPage() {
                 }
               />
               <form onSubmit={handleSubmitUser} className="space-y-4 p-5" noValidate>
+                {userFormError && <Alert variant="error">{userFormError}</Alert>}
                 <div>
                   <p
                     id="user-avatar-label"

@@ -102,3 +102,59 @@ test.describe("Admin users create modal", () => {
     }
   });
 });
+
+test("shows user creation failures inside the dialog", async ({ page }) => {
+  await page.context().addCookies([
+    {
+      name: "XSRF-TOKEN",
+      value: "e2e-csrf-token",
+      url: "http://localhost:3000",
+      sameSite: "Lax",
+    },
+  ]);
+  await page.route("**/api/auth/session", (route) =>
+    route.fulfill({
+      json: {
+        user: {
+          id: 1,
+          name: "Test Super Admin",
+          email: "admin@example.test",
+          role: "super_admin",
+          roles: [],
+          avatar_url: null,
+          login_otp_enabled: false,
+        },
+      },
+    }),
+  );
+  await page.route("**/api/admin/users", (route) =>
+    route.fulfill({
+      json: route.request().method() === "GET"
+        ? { users: [] }
+        : { message: "Unable to create this user." },
+      status: route.request().method() === "GET" ? 200 : 500,
+    }),
+  );
+  await page.route("**/api/admin/houses/options", (route) =>
+    route.fulfill({ json: { houses: [] } }),
+  );
+  await page.route("**/sanctum/csrf-cookie", (route) =>
+    route.fulfill({ status: 204 }),
+  );
+
+  await page.goto("/admin/users");
+
+  const main = page.getByRole("main");
+  await expect(main.getByRole("heading", { name: "Users", exact: true, level: 1 })).toBeVisible();
+  await main.getByRole("button", { name: "Create user" }).first().click();
+
+  const dialog = main.getByRole("dialog", { name: "Create user" });
+  await dialog.getByLabel("Name").fill("Failed User");
+  await dialog.getByLabel("Email").fill("failed-user@example.test");
+  await dialog.locator("#new-user-password").fill("TestPass123");
+  await dialog.locator("#new-user-password-confirmation").fill("TestPass123");
+  await dialog.getByRole("button", { name: "Create user" }).click();
+
+  await expect(dialog.getByRole("alert")).toHaveText("Unable to create this user.");
+  await expect(dialog).toBeVisible();
+});
